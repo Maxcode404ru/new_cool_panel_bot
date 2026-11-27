@@ -1,0 +1,21 @@
+name: Prisma deploy (production)
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: prisma-deploy-production
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  pipeline:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/pipeline.yml
+    with:
+      target: production
+    secrets:
+      SSH_KEY: ${{ secrets.SSH_KEY }}
+      SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+      TELEGRAM_ALERT_BOT_TOKEN: ${{ secrets.TELEGRAM_ALERT_BOT_TOKEN }}
+      ALERT_CHAT_ID: ${{ secrets.ALERT_CHAT_ID }}

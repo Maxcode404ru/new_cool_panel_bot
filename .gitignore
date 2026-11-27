@@ -1,0 +1,10 @@
+**/.env
+**/.env.*
+!**/.env.example
+**/*.pem
+**/.DS_Store
+**/__pycache__/
+**/node_modules/
+**/.next/
+ttxvpn-backend-main/backup/
+ttxvpn-backend-main/logs/

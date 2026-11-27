@@ -1,0 +1,36 @@
+# Dependencies and build output — recreated inside the image
+node_modules
+.next
+out
+build
+
+# Version control
+.git
+.gitignore
+.claude
+.agents
+.aws
+.codex
+
+# Environment — secrets must never enter the build context
+.env
+.env.*
+!.env.example
+
+# Cross-session task contracts — local coordination only
+*_SYNC.md
+
+# Editor and OS
+.vscode
+.idea
+.DS_Store
+Thumbs.db
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# TypeScript
+*.tsbuildinfo
+next-env.d.ts

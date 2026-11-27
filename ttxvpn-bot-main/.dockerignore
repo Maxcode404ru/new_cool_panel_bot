@@ -1,0 +1,20 @@
+# Secrets and local coordination files never belong in an image layer
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+*_SYNC.md
+/goal-plan.md
+
+# Repository metadata and local tooling
+.git
+.gitignore
+.idea/
+.vscode/
+
+# Python build artifacts
+__pycache__/
+*.pyc
+.pytest_cache/

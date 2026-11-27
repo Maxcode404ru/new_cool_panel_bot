@@ -1,0 +1,244 @@
+{
+  "CannotBanOwner": {
+    "kind": "class",
+    "bases": [
+      "Exception"
+    ]
+  },
+  "DiscountedPrice": {
+    "kind": "class",
+    "bases": [
+      "object"
+    ]
+  },
+  "PurchaseQuote": {
+    "kind": "class",
+    "bases": [
+      "object"
+    ]
+  },
+  "_apply_remnawave_data": {
+    "kind": "function",
+    "signature": "(user: app.models.user.User, rw_user: dict) -> None"
+  },
+  "add_subscription_days": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, user: app.models.user.User, days: int) -> app.models.user.User"
+  },
+  "apply_device_addon": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, user: app.models.user.User, plan: app.models.plan.Plan, quantity: int) -> tuple[bool, str, decimal.Decimal]"
+  },
+  "apply_promo_code": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, user: app.models.user.User, code: str) -> dict"
+  },
+  "apply_telegram_profile_fields": {
+    "kind": "function",
+    "signature": "(user: app.models.user.User, *, username: str | None, first_name: str | None, last_name: str | None, photo_url: object = _PHOTO_UNSET) -> bool"
+  },
+  "ban_detail": {
+    "kind": "function",
+    "signature": "(user: app.models.user.User) -> str"
+  },
+  "ban_user": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, user: app.models.user.User, *, reason: str | None = None, until: datetime.datetime | None = None, banned_by_user_id: int | None = None) -> app.models.user.User"
+  },
+  "build_remnawave_description": {
+    "kind": "function",
+    "signature": "(user: app.models.user.User, tariff: str) -> str"
+  },
+  "build_remnawave_username": {
+    "kind": "function",
+    "signature": "(user: app.models.user.User) -> str"
+  },
+  "change_user_plan": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, user: app.models.user.User, plan: app.models.plan.Plan) -> app.models.user.User"
+  },
+  "complete_balance_payment": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, payment: app.models.payment.Payment, confirmation_method: str) -> 'User | None'"
+  },
+  "complete_subscription_payment": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, payment: app.models.payment.Payment, confirmation_method: str) -> app.models.user.User | None"
+  },
+  "compute_device_entitlement": {
+    "kind": "function",
+    "signature": "(plan: app.models.plan.Plan | None, user: app.models.user.User) -> tuple[int, int | None, int]"
+  },
+  "compute_discounted_price": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, user: app.models.user.User, plan_id: int, base_price: decimal.Decimal, period_id: int | None = None, community_membership_override: bool | None = None) -> tuple[decimal.Decimal, str | None]"
+  },
+  "compute_plan_switch_days": {
+    "kind": "function",
+    "signature": "(old_plan: app.models.plan.Plan, remaining_days: int, new_price: decimal.Decimal, new_duration_days: int) -> int"
+  },
+  "compute_remnawave_fields": {
+    "kind": "function",
+    "signature": "(plan: app.models.plan.Plan, user: 'User | None' = None, ignore_device_limit_override: bool = False) -> dict"
+  },
+  "create_user_from_external_identity": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, identity: app.services.external_auth.providers.NormalizedIdentity, *, campaign_id: int | None = None) -> app.models.user.User"
+  },
+  "create_user_without_login_identity": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, *, registration_method: str | None = None, campaign_id: int | None = None) -> app.models.user.User"
+  },
+  "deduct_subscription_days": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, user: app.models.user.User, days: int) -> app.models.user.User"
+  },
+  "delete_device_alias": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, user_id: int, hwid: str) -> None"
+  },
+  "fallback_identity_email": {
+    "kind": "function",
+    "signature": "(user: app.models.user.User) -> str"
+  },
+  "generate_unique_referral_code": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession) -> str"
+  },
+  "get_current_plan": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, user: app.models.user.User) -> app.models.plan.Plan | None"
+  },
+  "get_device_aliases": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, user_id: int) -> dict[str, str]"
+  },
+  "get_or_create_user": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, data: app.schemas.user.UserCreate, *, campaign_id: int | None = None, registration_method: str = 'telegram') -> tuple[app.models.user.User, bool]"
+  },
+  "get_preferred_email": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, user: app.models.user.User) -> tuple[str | None, str | None]"
+  },
+  "get_preferred_openid_identities": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, user_ids: collections.abc.Sequence[int]) -> dict[int, tuple[str | None, str | None]]"
+  },
+  "get_user_by_external_login": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, provider: str, provider_subject: str) -> app.models.user.User | None"
+  },
+  "get_user_by_telegram_id": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, telegram_id: int) -> app.models.user.User | None"
+  },
+  "get_user_by_username": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, username: str) -> app.models.user.User | None"
+  },
+  "grant_personal_discount": {
+    "kind": "function",
+    "signature": "(user: app.models.user.User, percent: int, plan_id: int | None, expires_at: datetime.datetime | None) -> None"
+  },
+  "link_external_login": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, user: app.models.user.User, provider: str, provider_subject: str, email: str | None = None, email_verified: bool = False, display_name: str | None = None, avatar_url: str | None = None) -> None"
+  },
+  "mark_first_topup": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, user: app.models.user.User) -> None"
+  },
+  "mark_payment_failed": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, payment: app.models.payment.Payment, confirmation_method: str) -> None"
+  },
+  "plan_purchasable_by_user": {
+    "kind": "function",
+    "signature": "(plan: app.models.plan.Plan, user: app.models.user.User, now: datetime.datetime) -> bool"
+  },
+  "plan_visible_to_user": {
+    "kind": "function",
+    "signature": "(plan: app.models.plan.Plan, user: app.models.user.User | None) -> bool"
+  },
+  "price_bundled_device_addon": {
+    "kind": "function",
+    "signature": "(plan: app.models.plan.Plan, period: app.models.plan_period.PlanPeriod, quantity: int) -> tuple[decimal.Decimal, str | None]"
+  },
+  "price_device_addon_increase": {
+    "kind": "function",
+    "signature": "(plan: app.models.plan.Plan, user: app.models.user.User, quantity: int) -> tuple[decimal.Decimal, str | None]"
+  },
+  "process_referral_reward": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, user: app.models.user.User, topup_amount: decimal.Decimal, payment_id: int | None = None) -> None"
+  },
+  "provision_remnawave": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, user: app.models.user.User, expire_at: datetime.datetime, traffic_limit_bytes: int | None = None, plan: app.models.plan.Plan | None = None, clear_non_permanent_overrides: bool = False, preserve_local_status: bool = False, short_uuid: str | None = None, clear_admin_device_override: bool = False) -> app.models.user.User"
+  },
+  "quote_subscription_purchase": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, user: app.models.user.User, plan: app.models.plan.Plan, period: app.models.plan_period.PlanPeriod, explicit_quantity: int, community_membership_override: bool | None = None) -> PurchaseQuote"
+  },
+  "refresh_ban_state": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, user: app.models.user.User) -> bool"
+  },
+  "refresh_external_login": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, provider: str, provider_subject: str, *, email: str | None, email_verified: bool, display_name: str | None, avatar_url: str | None) -> bool"
+  },
+  "remove_user_plan": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, user: app.models.user.User) -> app.models.user.User"
+  },
+  "resolve_and_apply_privilege_auto_assign": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, user: app.models.user.User, topup_amount: decimal.Decimal) -> None"
+  },
+  "resolve_discounted_price": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, user: app.models.user.User, plan_id: int, base_price: decimal.Decimal, period_id: int | None = None, community_membership_override: bool | None = None) -> DiscountedPrice"
+  },
+  "resolve_privilege_discount_percent": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, user: app.models.user.User, plan_id: int, period_id: int | None) -> int"
+  },
+  "resolve_renewal_device_addon_target": {
+    "kind": "function",
+    "signature": "(user: app.models.user.User, plan: app.models.plan.Plan) -> int"
+  },
+  "schedule_device_addon_decrease": {
+    "kind": "function",
+    "signature": "(user: app.models.user.User, target_count: int) -> tuple[bool, str]"
+  },
+  "set_custom_referral_code": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, user: app.models.user.User, new_code: str) -> tuple[bool, str]"
+  },
+  "set_user_privilege": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, user: app.models.user.User, privilege: app.models.privilege.Privilege) -> None"
+  },
+  "sync_user_from_remnawave": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, user: app.models.user.User) -> app.models.user.User"
+  },
+  "try_bind_referral": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, user: app.models.user.User, code: str) -> tuple[bool, str]"
+  },
+  "unban_user": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, user: app.models.user.User) -> app.models.user.User"
+  },
+  "upsert_device_alias": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, user_id: int, hwid: str, alias: str) -> None"
+  },
+  "user_has_subscription_history": {
+    "kind": "coroutine",
+    "signature": "(db: sqlalchemy.ext.asyncio.session.AsyncSession, user: app.models.user.User) -> bool"
+  }
+}

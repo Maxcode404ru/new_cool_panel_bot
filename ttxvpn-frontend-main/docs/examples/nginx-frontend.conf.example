@@ -1,0 +1,32 @@
+# Example browser-facing edge for the local frontend container.
+# Put this map in the http{} context and replace the TLS/server_name settings.
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    '' close;
+}
+
+server {
+    listen 443 ssl http2;
+    server_name vpn-dev.twentur.net;
+    client_max_body_size 110m;
+
+    # ssl_certificate ...;
+    # ssl_certificate_key ...;
+
+    location / {
+        proxy_pass http://127.0.0.1:53090;
+        proxy_http_version 1.1;
+
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # Overwrite browser-supplied values. Do not use $proxy_add_x_forwarded_for.
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Real-IP $remote_addr;
+
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_read_timeout 3600s;
+    }
+}

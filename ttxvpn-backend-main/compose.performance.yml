@@ -1,0 +1,54 @@
+name: ttxvpn-performance
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: ${COMPOSE_PROJECT_NAME:-ttxvpn-performance}-database
+    cpus: 1.0
+    mem_limit: 1g
+    entrypoint: ["docker-entrypoint.sh"]
+    command: ["postgres", "-c", "max_connections=150"]
+    environment:
+      POSTGRES_USER: perf
+      POSTGRES_PASSWORD: disposable-performance-only
+      POSTGRES_DB: ttxvpn_performance_dev
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U perf -d ttxvpn_performance_dev"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    volumes:
+      - performance_data:/var/lib/postgresql
+
+  runner:
+    image: ${COMPOSE_PROJECT_NAME:-ttxvpn-performance}-runner
+    build:
+      context: ./backend
+    container_name: ${COMPOSE_PROJECT_NAME:-ttxvpn-performance}-runner
+    cpus: 2.0
+    mem_limit: 2g
+    environment:
+      ALLOWED_ORIGINS: http://performance.invalid
+      DATABASE_URL: postgresql+asyncpg://perf:disposable-performance-only@postgres:5432/ttxvpn_performance_dev
+      INTERNAL_API_KEY: performance-test-internal-key-000000000000
+      JWT_SECRET: performance-test-session-key-0000000000000
+      APP_ENCRYPTION_KEY_AUTH: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      APP_ENCRYPTION_KEY_TELEGRAM: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
+      APP_ENCRYPTION_KEY_PAYMENTS: AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=
+      APP_ENCRYPTION_KEY_STORAGE: AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=
+      APP_ENCRYPTION_KEY_INTEGRATIONS: BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ=
+      APP_ENCRYPTION_KEY_SESSION: BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU=
+      LOG_DIR: /tmp/performance-logs
+      LOG_BACKUP_DIR: /tmp/performance-logs
+      PITR_ENABLED: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["pytest", "-q"]
+
+volumes:
+  performance_data:
+
+networks:
+  default:
+    internal: true

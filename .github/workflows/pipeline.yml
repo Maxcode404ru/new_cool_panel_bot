@@ -1,0 +1,77 @@
+name: Prisma pipeline
+on:
+  workflow_call:
+    inputs:
+      target:
+        required: true
+        type: string
+    secrets:
+      SSH_KEY:
+        required: false
+      SSH_KNOWN_HOSTS:
+        required: false
+      TELEGRAM_ALERT_BOT_TOKEN:
+        required: false
+      ALERT_CHAT_ID:
+        required: false
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [backend, bot, frontend]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Test component
+        run: bash .github/scripts/check.sh "${{ matrix.component }}"
+
+  deploy:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: ${{ inputs.target }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Deploy verified commit
+        env:
+          TARGET: ${{ inputs.target }}
+          PROD_HOST: ${{ vars.SSH_HOST }}
+          SSH_PORT: ${{ vars.SSH_PORT }}
+          PROD_USER: ${{ vars.SSH_USER }}
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: bash .github/scripts/upload.sh
+
+  notify:
+    needs: [checks, deploy]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    env:
+      TOKEN: ${{ secrets.TELEGRAM_ALERT_BOT_TOKEN }}
+      CHAT_ID: ${{ secrets.ALERT_CHAT_ID }}
+      TARGET: ${{ inputs.target }}
+      CHECKS: ${{ needs.checks.result }}
+      DEPLOY: ${{ needs.deploy.result }}
+    steps:
+      - name: Notify Telegram
+        run: |
+          if [[ -z "$TOKEN" || -z "$CHAT_ID" ]]; then
+            echo "::warning::Telegram alert secrets are missing"
+            exit 0
+          fi
+          printf -v message 'Prisma VPN · %s\nCI: %s\nДеплой: %s\nКоммит: %.12s\n%s/%s/actions/runs/%s' \
+            "$TARGET" "$CHECKS" "$DEPLOY" "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+          if ! response=$(curl --silent --fail --max-time 15 \
+              --data-urlencode "chat_id=$CHAT_ID" --data-urlencode "text=$message" \
+              "https://api.telegram.org/bot${TOKEN}/sendMessage") ||
+              ! jq -e '.ok == true' <<< "$response" >/dev/null; then
+            echo "::warning::Telegram alert delivery failed"
+          fi

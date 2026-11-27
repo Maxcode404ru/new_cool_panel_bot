@@ -1,0 +1,43 @@
+services:
+  frontend:
+    image: ttxvpn-frontend
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:?NEXT_PUBLIC_SITE_URL is required in .env}
+        NEXT_PUBLIC_BOT_USERNAME: ${NEXT_PUBLIC_BOT_USERNAME:-}
+        NEXT_TELEMETRY_DISABLED: ${NEXT_TELEMETRY_DISABLED:-1}
+        DISABLE_CSP: ${DISABLE_CSP:-false}
+    container_name: ttxvpn-frontend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      FRONTEND_PORT: ${FRONTEND_PORT:-53090}
+    # musl retries a lost DNS query after timeout/attempts: 0.5 s instead of
+    # the default 2.5 s (5 s / 2).
+    dns_opt:
+      - "timeout:5"
+      - "attempts:10"
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-53090}:3000"
+    networks:
+      - cabinet
+      - backend-net
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3000/api/health/ready', (r) => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+networks:
+  cabinet:
+    driver: bridge
+  # External network shared with backend and bot (/opt/ttxvpn-backend,
+  # /opt/ttxvpn-bot) — gives access to the backend container by DNS name
+  # "backend:8080" without publishing the port. Created once per host:
+  # `docker network create ttxvpn-network`.
+  backend-net:
+    name: ttxvpn-network
+    external: true

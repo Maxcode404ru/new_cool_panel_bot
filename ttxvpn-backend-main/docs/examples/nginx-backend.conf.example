@@ -1,0 +1,91 @@
+# ─── Upstream ────────────────────────────────────────────────────────────────
+
+upstream ttxvpn-backend {
+    server 127.0.0.1:53080;
+    keepalive 32;
+    keepalive_timeout 60s;
+}
+
+# ─── Client context sources ──────────────────────────────────────────────────
+
+geo $remote_addr $ttxvpn_context_source {
+    default 0;
+    203.0.113.10/32 1;
+    # include /etc/nginx/ttxvpn/cloudflare-ips.geo;
+}
+
+map $ttxvpn_context_source $ttxvpn_client_context {
+    1 $http_x_twentur_client_context;
+    default "";
+}
+
+# ─── HTTP ────────────────────────────────────────────────────────────────────
+
+server {
+    listen 80;
+    server_name api-vpn.twentur.net;
+    return 301 https://$host$request_uri;
+}
+
+# ─── HTTPS ───────────────────────────────────────────────────────────────────
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name api-vpn.twentur.net;
+
+    ssl_certificate /etc/ssl/api-vpn.twentur.net/fullchain.pem;
+    ssl_certificate_key /etc/ssl/api-vpn.twentur.net/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:TTXVPN_API_SSL:10m;
+    ssl_session_timeout 1d;
+
+    client_max_body_size 12m;
+
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Twentur-Client-Context $ttxvpn_client_context;
+    proxy_connect_timeout 5s;
+    proxy_send_timeout 60s;
+    proxy_read_timeout 60s;
+
+    location / {
+        proxy_pass http://ttxvpn-backend;
+    }
+
+    # Internal-only: pgbackrest reads it over the Compose network.
+    location = /api/system/pitr-config {
+        return 404;
+    }
+
+    location = /api/admin/broadcasts/media {
+        client_max_body_size 55m;
+        proxy_pass http://ttxvpn-backend;
+    }
+
+    location = /api/admin/migrations/bedolaga/upload {
+        client_max_body_size 110m;
+        proxy_read_timeout 300s;
+        proxy_pass http://ttxvpn-backend;
+    }
+
+    # Up to 10 images of TICKET_IMAGE_MAX_MB each per support message.
+    location ~ ^/api/(me|admin)/support/tickets/[0-9]+/messages$ {
+        client_max_body_size 110m;
+        proxy_pass http://ttxvpn-backend;
+    }
+
+    location ~ /stream$ {
+        proxy_pass http://ttxvpn-backend;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 3600s;
+    }
+
+    access_log /var/log/nginx/api-vpn.twentur.net_access.log;
+    error_log /var/log/nginx/api-vpn.twentur.net_error.log;
+}

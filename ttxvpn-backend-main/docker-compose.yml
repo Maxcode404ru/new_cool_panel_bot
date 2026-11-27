@@ -1,0 +1,192 @@
+name: ttxvpn
+
+services:
+  postgres:
+    build:
+      context: ./postgres
+    image: ttxvpn/ttxvpn-database:18
+    container_name: ttxvpn-database
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      PITR_ENABLED: ${PITR_ENABLED:-false}
+      PITR_CIPHER_PASS: ${PITR_CIPHER_PASS:-}
+      PITR_S3_DIR: ${PITR_S3_DIR:-ttxvpn-pitr}
+      PITR_RETENTION_DAYS: ${PITR_RETENTION_DAYS:-1}
+      PITR_ARCHIVE_TIMEOUT_SECONDS: ${PITR_ARCHIVE_TIMEOUT_SECONDS:-60}
+      PITR_QUEUE_MAX_GB: ${PITR_QUEUE_MAX_GB:-100}
+      PITR_BACKUP_TIME: ${PITR_BACKUP_TIME:-02:00}
+      PITR_CONFIG_FILE: /var/run/pitr/pitr.env
+    entrypoint: ["pitr-entrypoint.sh"]
+    command:
+      - postgres
+      - -c
+      - max_connections=${POSTGRES_MAX_CONNECTIONS:-300}
+      - -c
+      - shared_buffers=${POSTGRES_SHARED_BUFFERS:-1GB}
+      - -c
+      - effective_cache_size=${POSTGRES_EFFECTIVE_CACHE_SIZE:-16GB}
+      - -c
+      - work_mem=${POSTGRES_WORK_MEM:-16MB}
+      - -c
+      - maintenance_work_mem=${POSTGRES_MAINTENANCE_WORK_MEM:-256MB}
+      - -c
+      - wal_compression=${POSTGRES_WAL_COMPRESSION:-lz4}
+      - -c
+      - max_wal_size=${POSTGRES_MAX_WAL_SIZE:-4GB}
+      - -c
+      - checkpoint_timeout=${POSTGRES_CHECKPOINT_TIMEOUT_SECONDS:-900}
+    volumes:
+      - postgres_data_pg18:/var/lib/postgresql
+      - postgres_socket:/var/run/postgresql
+      - pitr_config:/var/run/pitr:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:?set POSTGRES_USER in .env} -d ${POSTGRES_DB:?set POSTGRES_DB in .env}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ttxvpn-network
+
+  backend:
+    image: ttxvpn-backend:latest
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ttxvpn-backend
+    restart: unless-stopped
+    stop_grace_period: 30s
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:?set POSTGRES_USER in .env}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:${POSTGRES_PORT:-5432}/${POSTGRES_DB:?set POSTGRES_DB in .env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-53080}:8080"
+    volumes:
+      - ./backup:/app/backup
+      - ./logs:/app/logs
+      - type: bind
+        source: ./README.md
+        target: /run/backend-installation-probe
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      - ttxvpn-network
+
+  scheduler:
+    image: ttxvpn-scheduler:latest
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ttxvpn-scheduler
+    restart: unless-stopped
+    stop_grace_period: 30s
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:?set POSTGRES_USER in .env}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:${POSTGRES_PORT:-5432}/${POSTGRES_DB:?set POSTGRES_DB in .env}
+    command: ["sh", "/app/scripts/start-scheduler.sh"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      backend:
+        condition: service_started
+    volumes:
+      - ./backup:/app/backup
+      - ./logs:/app/logs
+    networks:
+      - ttxvpn-network
+
+  redis:
+    image: valkey/valkey:9-alpine
+    container_name: ttxvpn-redis
+    restart: unless-stopped
+    init: true
+    command:
+      - sh
+      - -c
+      - >-
+        if [ -n "$${REDIS_PASSWORD:-}" ]; then
+          exec valkey-server --requirepass "$$REDIS_PASSWORD" --save "" --appendonly no
+            --maxmemory 512mb --maxmemory-policy volatile-lfu;
+        else
+          exec valkey-server --save "" --appendonly no --maxmemory 512mb --maxmemory-policy volatile-lfu;
+        fi
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          if [ -n "$${REDIS_PASSWORD:-}" ]; then
+            valkey-cli --no-auth-warning -a "$$REDIS_PASSWORD" ping | grep -q PONG;
+          else
+            valkey-cli ping | grep -q PONG;
+          fi
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ttxvpn-network
+
+  pgbackrest:
+    build:
+      context: ./postgres
+    image: ttxvpn/ttxvpn-pgbackrest:18
+    container_name: ttxvpn-pgbackrest
+    restart: unless-stopped
+    init: true
+    user: "70:70"
+    entrypoint: ["pitr-scheduler.sh"]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_DB: ${POSTGRES_DB}
+      PITR_ENABLED: ${PITR_ENABLED:-false}
+      PITR_CIPHER_PASS: ${PITR_CIPHER_PASS:-}
+      PITR_S3_DIR: ${PITR_S3_DIR:-ttxvpn-pitr}
+      PITR_RETENTION_DAYS: ${PITR_RETENTION_DAYS:-1}
+      PITR_ARCHIVE_TIMEOUT_SECONDS: ${PITR_ARCHIVE_TIMEOUT_SECONDS:-60}
+      PITR_QUEUE_MAX_GB: ${PITR_QUEUE_MAX_GB:-100}
+      PITR_BACKUP_TIME: ${PITR_BACKUP_TIME:-02:00}
+      BACKEND_URL: http://backend:8080
+      PITR_CONFIG_API_KEY: ${PITR_CONFIG_API_KEY:-}
+      PITR_CONFIG_FILE: /var/run/pitr/pitr.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      backend:
+        condition: service_started
+    volumes:
+      - postgres_data_pg18:/var/lib/postgresql:ro
+      - postgres_socket:/var/run/postgresql
+      - pitr_config:/var/run/pitr
+    networks:
+      - ttxvpn-network
+
+  telegram-bot-api:
+    image: aiogram/telegram-bot-api:10.3
+    container_name: ttxvpn-telegram-bot-api
+    profiles: ["local-bot-api"]
+    restart: unless-stopped
+    environment:
+      TELEGRAM_API_ID: ${TELEGRAM_API_ID:-}
+      TELEGRAM_API_HASH: ${TELEGRAM_API_HASH:-}
+      TELEGRAM_LOCAL: "1"
+    volumes:
+      - telegram_bot_api_data:/var/lib/telegram-bot-api
+    networks:
+      - ttxvpn-network
+
+volumes:
+  postgres_data_pg18:
+  postgres_socket:
+  telegram_bot_api_data:
+  pitr_config:
+
+networks:
+  ttxvpn-network:
+    external: true
