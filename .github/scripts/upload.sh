@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 umask 077
+for name in SSH_KEY SSH_KNOWN_HOSTS; do
+  if [[ -z "${!name:-}" ]]; then
+    echo "::error::Missing $name in GitHub Environment ${TARGET:-unknown}"
+    exit 1
+  fi
+done
 
 case "${TARGET:?}" in
   dev) host=45.15.127.111; user=root; branch=dev ;;
@@ -27,5 +33,8 @@ remote="$user@$host"
 
 release=$(ssh "${ssh_args[@]}" "$remote" "mkdir -p /opt/prisma/releases && mktemp -d /opt/prisma/releases/$GITHUB_SHA.XXXXXXXX")
 [[ "$release" =~ ^/opt/prisma/releases/[0-9a-f]{40}\.[[:alnum:]]{8}$ ]]
-git archive "$GITHUB_SHA" .github/scripts/deploy.sh ttxvpn-backend-main ttxvpn-bot-main ttxvpn-frontend-main |
-  ssh "${ssh_args[@]}" "$remote" "tar -x -C '$release' && bash '$release/.github/scripts/deploy.sh' '$release' '$TARGET'"
+git archive "$GITHUB_SHA" .github/scripts ttxvpn-backend-main ttxvpn-bot-main ttxvpn-frontend-main |
+  ssh "${ssh_args[@]}" "$remote" "tar -x -C '$release'"
+printf -v bootstrap_args '%q ' "${SITE_DOMAIN:-}" "${BOT_USERNAME:-}" "${OWNER_ID:-}"
+printf '%s\n' "${APP_BOT_TOKEN:-}" |
+  ssh "${ssh_args[@]}" "$remote" "bash '$release/.github/scripts/deploy.sh' '$release' '$TARGET' $bootstrap_args"

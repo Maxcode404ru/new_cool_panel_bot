@@ -15,6 +15,7 @@ jobs:
     with:
       target: dev
     secrets:
+      APP_BOT_TOKEN: ${{ secrets.APP_BOT_TOKEN }}
       SSH_KEY: ${{ secrets.SSH_KEY }}
       SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
       TELEGRAM_ALERT_BOT_TOKEN: ${{ secrets.TELEGRAM_ALERT_BOT_TOKEN }}

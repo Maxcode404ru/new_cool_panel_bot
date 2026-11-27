@@ -6,10 +6,21 @@ base=/opt/prisma
 release=${1:?release directory required}
 target=${2:?environment required}
 [[ "$release" =~ ^/opt/prisma/releases/[0-9a-f]{40}\.[[:alnum:]]{8}$ ]]
-[[ "$(cat "$base/shared/environment")" == "$target" ]]
-
+bash "$release/.github/scripts/bootstrap.sh" </dev/null
 exec 9>"$base/deploy.lock"
 flock -n 9
+
+if [[ ! -f "$base/shared/managed-by-ci" ]]; then
+  containers=$(docker ps -a --format '{{.Names}}')
+  if grep -Ex 'ttxvpn-(backend|scheduler|database|redis|pgbackrest|frontend|bot)' <<< "$containers" >/dev/null; then
+    echo "Existing Prisma installation must be adopted before the first CI deploy." >&2
+    exit 1
+  fi
+fi
+if [[ ! -e "$base/shared" ]]; then
+  bash "$release/.github/scripts/bootstrap-config.sh" "$release" "$target" "${3:-}" "${4:-}" "${5:-}"
+fi
+[[ "$(cat "$base/shared/environment")" == "$target" ]] || { echo "Server environment does not match $target." >&2; exit 1; }
 
 # Keep normal project/volume names regardless of the versioned release directory.
 backend=(docker compose -p ttxvpn --project-directory "$release/ttxvpn-backend-main")
@@ -18,7 +29,7 @@ bot=(docker compose -p ttxvpn-bot-main --project-directory "$release/ttxvpn-bot-
 
 for component in backend frontend bot; do
   config="$base/shared/$component.env"
-  test -s "$config"
+  [[ -s "$config" ]] || { echo "Missing server configuration: $config" >&2; exit 1; }
   test ! -e "$release/ttxvpn-$component-main/.env"
   ln -s "$config" "$release/ttxvpn-$component-main/.env"
 done
@@ -31,13 +42,6 @@ done
 "${frontend[@]}" config --quiet
 "${bot[@]}" config --quiet
 
-if [[ ! -f "$base/shared/managed-by-ci" ]]; then
-  containers=$(docker ps -a --format '{{.Names}}')
-  if grep -Ex 'ttxvpn-(backend|scheduler|database|redis|pgbackrest|frontend|bot)' <<< "$containers" >/dev/null; then
-    echo "Existing Prisma installation must be adopted before the first CI deploy." >&2
-    exit 1
-  fi
-fi
 touch "$base/shared/managed-by-ci"
 docker network inspect ttxvpn-network >/dev/null 2>&1 || docker network create ttxvpn-network
 "${backend[@]}" build
