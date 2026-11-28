@@ -4,15 +4,22 @@ umask 077
 
 release=$1
 target=$2
-domain=$3
-username=$4
+domain=${3#https://}
+domain=${domain%/}
+username=${4#@}
 owner=$5
-read -r token
-[[ "$domain" =~ ^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+$ && "$username" =~ ^[a-zA-Z][a-zA-Z0-9_]{4,31}$ &&
-   "$owner" =~ ^[0-9]+$ && "$token" =~ ^[0-9]+:[a-zA-Z0-9_-]+$ ]] || {
-  echo 'First deploy requires SITE_DOMAIN, BOT_USERNAME, OWNER_ID and APP_BOT_TOKEN.' >&2
+token=
+IFS= read -r token || true
+
+invalid=()
+[[ "$domain" =~ ^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+$ ]] || invalid+=(SITE_DOMAIN)
+[[ "$username" =~ ^[a-zA-Z][a-zA-Z0-9_]{4,31}$ ]] || invalid+=(BOT_USERNAME)
+[[ "$owner" =~ ^[0-9]+$ ]] || invalid+=(OWNER_ID)
+[[ "$token" =~ ^[0-9]+:[a-zA-Z0-9_-]+$ ]] || invalid+=(APP_BOT_TOKEN)
+if (( ${#invalid[@]} )); then
+  printf '::error::Invalid or missing configuration in GitHub Environment %s: %s\n' "$target" "${invalid[*]}" >&2
   exit 1
-}
+fi
 
 tmp=$(mktemp -d /opt/prisma/.shared.XXXXXXXX)
 trap 'rm -rf -- "$tmp"' EXIT
