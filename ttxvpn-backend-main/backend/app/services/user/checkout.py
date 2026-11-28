@@ -134,6 +134,15 @@ async def require_cispay_method(db: AsyncSession, method_key: str, *, scope: str
     return method
 
 
+async def require_rollypay_method(db: AsyncSession, method_key: str, *, scope: str) -> PaymentMethod:
+    method = await payment_methods_svc.get_enabled_method_by_provider_key(
+        db, "rollypay", method_key, scope=scope,
+    )
+    if not method:
+        raise HTTPException(status_code=503, detail="payment_method_disabled")
+    return method
+
+
 async def require_topup_within_maximum(db: AsyncSession, amount: Decimal | float) -> None:
     maximum = (await get_payment_settings(db)).balance_topup_max_amount
     if Decimal(str(amount)) > maximum:

@@ -1,6 +1,6 @@
 import logging
 import json
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from datetime import datetime, timezone
 from uuid import UUID
 
@@ -17,6 +17,9 @@ from app.services import platega as platega_svc
 from app.services import moxin as moxin_svc
 from app.services import pay2328 as pay2328_svc
 from app.services import cispay as cispay_svc
+from app.services import rollypay
+from app.services.secret_store import get_secret
+from app.services.secret_encryption import SecretCategory
 from app.services.client_address import client_ip as resolve_client_ip
 from app.services.payment_checker import payment_checker
 from app.services.payment_provider_settings import get_provider_snapshot
@@ -323,6 +326,49 @@ async def cispay_webhook(request: Request, db: AsyncSession = DB):
     return {"ok": True}
 
 
+async def rollypay_webhook(request: Request, db: AsyncSession):
+    raw = await _read_limited_body(request)
+    signing_secret = await get_secret(db, "rollypay_webhook_secret", SecretCategory.PAYMENTS)
+    if not rollypay.verify_webhook_signature(
+        raw, request.headers.get("X-Timestamp", ""),
+        request.headers.get("X-Signature", ""), signing_secret or "",
+    ):
+        raise HTTPException(status_code=403, detail="invalid_payment_webhook_signature")
+    try:
+        payload = json.loads(raw)
+    except (ValueError, RecursionError) as exc:
+        raise HTTPException(status_code=400, detail="invalid_payment_webhook") from exc
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="invalid_payment_webhook")
+    if payload.get("event_type") != "payment.paid" or payload.get("test") is not False:
+        return {"ok": True}
+    payment_id = payload.get("payment_id")
+    order_id = payload.get("order_id")
+    if (
+        not isinstance(payment_id, str) or not 0 < len(payment_id) <= 104
+        or not isinstance(order_id, str) or not 0 < len(order_id) <= 64
+    ):
+        raise HTTPException(status_code=400, detail="invalid_payment_webhook")
+    try:
+        amount = Decimal(str(payload.get("amount")))
+    except InvalidOperation as exc:
+        raise HTTPException(status_code=400, detail="invalid_payment_webhook") from exc
+
+    payment = await db.scalar(
+        select(Payment).where(
+            Payment.provider == "rollypay", Payment.external_id == payment_id,
+            Payment.provider_order_id == order_id,
+        ).with_for_update()
+    )
+    if payment is None:
+        raise HTTPException(status_code=404, detail="payment_not_found")
+    if not amount.is_finite() or payload.get("currency") != "RUB" or amount != payment.provider_amount:
+        raise HTTPException(status_code=400, detail="invalid_payment_webhook")
+    if payment.status in {"pending", "processing"}:
+        await _queue_status_check(db, payment, claimed_status="paid")
+    return {"ok": True}
+
+
 @router.api_route("/{path:path}", methods=["GET", "POST"])
 async def dynamic_payment_webhook(path: str, request: Request, db: AsyncSession = DB):
     configured_path = f"/{path}"
@@ -331,6 +377,7 @@ async def dynamic_payment_webhook(path: str, request: Request, db: AsyncSession 
     moxin = await get_provider_snapshot(db, "moxin")
     pay2328 = await get_provider_snapshot(db, "2328pay")
     cispay = await get_provider_snapshot(db, "cispay")
+    rollypay_snapshot = await get_provider_snapshot(db, "rollypay")
 
     if configured_path == heleket.webhook_path:
         if request.method == "GET":
@@ -352,4 +399,8 @@ async def dynamic_payment_webhook(path: str, request: Request, db: AsyncSession 
         if request.method == "GET":
             return {"ok": True}
         return await cispay_webhook(request, db)
+    if configured_path == rollypay_snapshot.webhook_path:
+        if request.method == "GET":
+            return {"ok": True}
+        return await rollypay_webhook(request, db)
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")

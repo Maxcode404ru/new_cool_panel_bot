@@ -1,4 +1,4 @@
-export const ADMIN_PAYMENT_PROVIDERS = ["heleket", "platega", "moxin", "2328pay", "cispay", "stars"] as const;
+export const ADMIN_PAYMENT_PROVIDERS = ["heleket", "platega", "moxin", "2328pay", "cispay", "rollypay", "stars"] as const;
 export type AdminPaymentProviderName = (typeof ADMIN_PAYMENT_PROVIDERS)[number];
 
 export function isAdminPaymentProvider(value: unknown): value is AdminPaymentProviderName {

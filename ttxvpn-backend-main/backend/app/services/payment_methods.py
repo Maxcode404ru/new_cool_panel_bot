@@ -20,6 +20,7 @@ PLATEGA_METHOD_IDS: dict[str, int] = {slug: mid for mid, slug in platega_svc.MET
 
 SUPPORTED_PAYMENT_METHODS: dict[str, frozenset[str]] = {
     "2328pay": frozenset({"crypto"}),
+    "rollypay": frozenset({"sbp"}),
     "cispay": frozenset({"sbp", "card_mir", "crypto"}),
     "moxin": frozenset({"sbp", "crypto"}),
     "platega": frozenset({"sbp", "card_mir", "crypto"}),
@@ -55,7 +56,7 @@ def default_display_names(provider: str, method_key: str) -> tuple[str, str]:
 
 async def is_payment_provider_enabled(db: AsyncSession, provider: str) -> bool:
     provider_settings = await db.get(PaymentProviderSettings, provider)
-    return provider_settings is None or provider_settings.enabled
+    return provider_settings.enabled if provider_settings is not None else provider != "rollypay"
 
 
 async def list_payment_methods(db: AsyncSession, scope: str | None = None) -> list[PaymentMethod]:

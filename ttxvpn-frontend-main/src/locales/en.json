@@ -2008,6 +2008,11 @@
     "unavailable_error": "The backend is temporarily unavailable. Try again later."
   },
   "admin_payment_providers": {
+    "provider_rollypay": "RollyPay",
+    "rollypay_sandbox": "Create a RUB 100 sandbox invoice",
+    "rollypay_open_sandbox": "Open the RollyPay sandbox checkout",
+    "rollypay_sandbox_error": "Could not create a sandbox invoice. Check the API key and SBP availability.",
+    "rollypay_setup_hint": "You can save the credentials now. Checkout is not available yet.",
     "heading": "Payment provider credentials",
     "section_description": "Choose a provider from the sidebar. Configure its credentials and webhook; Telegram Stars only has a Stars-to-ruble rate.",
     "sidebar_aria_label": "Payment providers",

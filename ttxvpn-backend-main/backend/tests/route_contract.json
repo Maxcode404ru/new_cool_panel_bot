@@ -2655,6 +2655,17 @@
     "status_code": null
   },
   {
+    "method": "POST",
+    "path": "/api/admin/payment-providers/rollypay/sandbox-invoice",
+    "dependencies": [
+      "app.api.deps.get_current_session",
+      "app.api.deps.require_admin",
+      "fastapi.security.http.HTTPBearer"
+    ],
+    "response_model": null,
+    "status_code": null
+  },
+  {
     "method": "GET",
     "path": "/api/admin/payment-providers/{provider}",
     "dependencies": [
@@ -9342,6 +9353,64 @@
   },
   {
     "method": "POST",
+    "path": "/api/me/balance/topup/rollypay",
+    "dependencies": [
+      "app.api.deps.get_current_session",
+      "fastapi.security.http.HTTPBearer"
+    ],
+    "response_model": {
+      "name": "RollyPayInvoiceResponse",
+      "fields": {
+        "display_amount": {
+          "type": "Decimal",
+          "required": true
+        },
+        "display_currency": {
+          "type": "Literal[RUB, USD]",
+          "required": false
+        },
+        "markup_percent": {
+          "type": "Decimal",
+          "required": true
+        },
+        "method_key": {
+          "type": "Literal[sbp]",
+          "required": true
+        },
+        "order_id": {
+          "type": "str",
+          "required": true
+        },
+        "payment_id": {
+          "type": "int",
+          "required": true
+        },
+        "payment_url": {
+          "type": "str",
+          "required": true
+        },
+        "payment_uuid": {
+          "type": "UUID",
+          "required": true
+        },
+        "recreate_after_seconds": {
+          "type": "int",
+          "required": false
+        },
+        "rub_amount": {
+          "type": "Decimal",
+          "required": true
+        },
+        "transaction_id": {
+          "type": "str",
+          "required": true
+        }
+      }
+    },
+    "status_code": null
+  },
+  {
+    "method": "POST",
     "path": "/api/me/device-addon/decrease",
     "dependencies": [
       "app.api.deps.get_current_session",
@@ -10532,6 +10601,64 @@
         },
         "rub_amount": {
           "type": "float",
+          "required": true
+        },
+        "transaction_id": {
+          "type": "str",
+          "required": true
+        }
+      }
+    },
+    "status_code": null
+  },
+  {
+    "method": "POST",
+    "path": "/api/me/subscription/purchase/rollypay",
+    "dependencies": [
+      "app.api.deps.get_current_session",
+      "fastapi.security.http.HTTPBearer"
+    ],
+    "response_model": {
+      "name": "RollyPayInvoiceResponse",
+      "fields": {
+        "display_amount": {
+          "type": "Decimal",
+          "required": true
+        },
+        "display_currency": {
+          "type": "Literal[RUB, USD]",
+          "required": false
+        },
+        "markup_percent": {
+          "type": "Decimal",
+          "required": true
+        },
+        "method_key": {
+          "type": "Literal[sbp]",
+          "required": true
+        },
+        "order_id": {
+          "type": "str",
+          "required": true
+        },
+        "payment_id": {
+          "type": "int",
+          "required": true
+        },
+        "payment_url": {
+          "type": "str",
+          "required": true
+        },
+        "payment_uuid": {
+          "type": "UUID",
+          "required": true
+        },
+        "recreate_after_seconds": {
+          "type": "int",
+          "required": false
+        },
+        "rub_amount": {
+          "type": "Decimal",
           "required": true
         },
         "transaction_id": {
@@ -11791,6 +11918,122 @@
         },
         "rub_amount": {
           "type": "float",
+          "required": true
+        },
+        "transaction_id": {
+          "type": "str",
+          "required": true
+        }
+      }
+    },
+    "status_code": null
+  },
+  {
+    "method": "POST",
+    "path": "/api/payments/rollypay/create",
+    "dependencies": [
+      "app.api.deps.require_internal_key",
+      "fastapi.security.api_key.APIKeyHeader"
+    ],
+    "response_model": {
+      "name": "RollyPayInvoiceResponse",
+      "fields": {
+        "display_amount": {
+          "type": "Decimal",
+          "required": true
+        },
+        "display_currency": {
+          "type": "Literal[RUB, USD]",
+          "required": false
+        },
+        "markup_percent": {
+          "type": "Decimal",
+          "required": true
+        },
+        "method_key": {
+          "type": "Literal[sbp]",
+          "required": true
+        },
+        "order_id": {
+          "type": "str",
+          "required": true
+        },
+        "payment_id": {
+          "type": "int",
+          "required": true
+        },
+        "payment_url": {
+          "type": "str",
+          "required": true
+        },
+        "payment_uuid": {
+          "type": "UUID",
+          "required": true
+        },
+        "recreate_after_seconds": {
+          "type": "int",
+          "required": false
+        },
+        "rub_amount": {
+          "type": "Decimal",
+          "required": true
+        },
+        "transaction_id": {
+          "type": "str",
+          "required": true
+        }
+      }
+    },
+    "status_code": null
+  },
+  {
+    "method": "POST",
+    "path": "/api/payments/rollypay/topup",
+    "dependencies": [
+      "app.api.deps.require_internal_key",
+      "fastapi.security.api_key.APIKeyHeader"
+    ],
+    "response_model": {
+      "name": "RollyPayInvoiceResponse",
+      "fields": {
+        "display_amount": {
+          "type": "Decimal",
+          "required": true
+        },
+        "display_currency": {
+          "type": "Literal[RUB, USD]",
+          "required": false
+        },
+        "markup_percent": {
+          "type": "Decimal",
+          "required": true
+        },
+        "method_key": {
+          "type": "Literal[sbp]",
+          "required": true
+        },
+        "order_id": {
+          "type": "str",
+          "required": true
+        },
+        "payment_id": {
+          "type": "int",
+          "required": true
+        },
+        "payment_url": {
+          "type": "str",
+          "required": true
+        },
+        "payment_uuid": {
+          "type": "UUID",
+          "required": true
+        },
+        "recreate_after_seconds": {
+          "type": "int",
+          "required": false
+        },
+        "rub_amount": {
+          "type": "Decimal",
           "required": true
         },
         "transaction_id": {

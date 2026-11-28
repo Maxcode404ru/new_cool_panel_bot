@@ -10,6 +10,7 @@ the API boundary.
 PAYMENT_METHOD_DISPLAY_NAMES: dict[tuple[str, str], str] = {
     ("2328pay", "crypto"): "CRYPTO",
     ("cispay", "sbp"): "SBP",
+    ("rollypay", "sbp"): "SBP",
     # cisPay exposes a single CARD method; the shop accepts MIR cards only.
     ("cispay", "card_mir"): "CARD MIR",
     ("cispay", "crypto"): "CRYPTO",

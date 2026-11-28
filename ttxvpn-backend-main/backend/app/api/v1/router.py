@@ -43,8 +43,10 @@ from .me_notifications import router as me_notifications_router
 from .me_payments import router as me_payments_router
 from .me_2328pay import router as me_2328pay_router
 from .me_cispay import router as me_cispay_router
+from .me_rollypay import router as me_rollypay_router
 from .payments_2328pay import router as payments_2328pay_router
 from .payments_cispay import router as payments_cispay_router
+from .payments_rollypay import router as payments_rollypay_router
 from .me_balance_history import router as me_balance_history_router
 from .me_payment_details import router as me_payment_details_router
 from .me_referral import router as me_referral_router
@@ -101,8 +103,10 @@ api_router.include_router(me_subscription_router)
 api_router.include_router(me_payments_router)
 api_router.include_router(me_2328pay_router)
 api_router.include_router(me_cispay_router)
+api_router.include_router(me_rollypay_router)
 api_router.include_router(payments_2328pay_router)
 api_router.include_router(payments_cispay_router)
+api_router.include_router(payments_rollypay_router)
 api_router.include_router(me_balance_history_router)
 api_router.include_router(me_payment_details_router)
 api_router.include_router(me_referral_router)

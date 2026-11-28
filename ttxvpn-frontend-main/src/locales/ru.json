@@ -2008,6 +2008,11 @@
     "unavailable_error": "Backend временно недоступен. Попробуйте позже."
   },
   "admin_payment_providers": {
+    "provider_rollypay": "RollyPay",
+    "rollypay_sandbox": "Создать тестовый счёт на 100 ₽",
+    "rollypay_open_sandbox": "Открыть тестовую форму RollyPay",
+    "rollypay_sandbox_error": "Не удалось создать тестовый счёт. Проверьте ключ API и доступность СБП в кассе.",
+    "rollypay_setup_hint": "Можно сохранить ключи заранее. Приём оплаты ещё недоступен.",
     "heading": "Учётные данные платёжных провайдеров",
     "section_description": "Выберите провайдера в боковом меню. Настройте его учётные данные и webhook; для Telegram Stars доступен только курс звезды к рублю.",
     "sidebar_aria_label": "Платёжные провайдеры",

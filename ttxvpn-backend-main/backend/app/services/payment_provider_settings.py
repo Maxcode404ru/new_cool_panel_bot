@@ -11,6 +11,7 @@ from app.models import PaymentProviderSettings, User
 DEFAULT_WEBHOOK_PATHS = {
     "2328pay": "/api/2328pay",
     "cispay": "/api/cispay",
+    "rollypay": "/api/rollypay",
     "moxin": "/api/moxin",
     "heleket": "/api/heleket",
     "platega": "/api/platega",
@@ -94,7 +95,7 @@ async def get_provider_snapshot(db: AsyncSession, provider: str) -> PaymentProvi
 
 async def is_provider_enabled(db: AsyncSession, provider: str) -> bool:
     row = await db.get(PaymentProviderSettings, provider)
-    return row is None or row.enabled
+    return row.enabled if row is not None else provider != "rollypay"
 
 
 async def lock_provider_mutations(db: AsyncSession, providers: tuple[str, ...] | list[str]) -> None:

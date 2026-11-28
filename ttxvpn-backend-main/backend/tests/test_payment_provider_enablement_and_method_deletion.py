@@ -142,7 +142,7 @@ async def test_provider_enabled_is_present_in_admin_get_list_and_patch_responses
 
     listed = await client.get("/api/admin/payment-providers", headers=headers)
     assert listed.status_code == 200
-    assert all(provider["enabled"] is True for provider in listed.json())
+    assert all(provider["enabled"] == (provider["provider"] != "rollypay") for provider in listed.json())
 
     first_patch = await client.patch(
         "/api/admin/payment-providers/platega",
@@ -247,3 +247,41 @@ async def test_admin_delete_http_contract_returns_empty_204_and_not_found_404(
     assert missing.status_code == 404
     assert missing.json()["detail"] == "payment_method_not_found"
     telegram_auth.parse_owner_id.cache_clear()
+
+
+async def test_rollypay_credentials_are_write_only_and_checkout_is_disabled(
+    client, cabinet_auth, make_user, monkeypatch,
+):
+    admin = await make_user(telegram_id=930000302)
+    monkeypatch.setattr(settings, "owner_id", str(admin.telegram_id))
+    telegram_auth.parse_owner_id.cache_clear()
+    headers = cabinet_auth(admin)
+    path = "/api/admin/payment-providers/rollypay"
+
+    saved = await client.patch(path, headers=headers, json={
+        "api_key": "rpk_test_only",
+        "webhook_secret": "rollypay_test_secret",
+    })
+    assert saved.status_code == 200
+    assert saved.json()["api_key_configured"]
+    assert saved.json()["webhook_secret_configured"]
+    assert not saved.json()["enabled"]
+    assert "rpk_test_only" not in saved.text
+    assert "rollypay_test_secret" not in saved.text
+
+    from app.services import rollypay
+
+    async def create_invoice(_client, api_key, order_id, amount, *, test):
+        assert api_key == "rpk_test_only"
+        assert order_id.startswith("prisma_sandbox_")
+        assert str(amount) == "100.00"
+        assert test is True
+        return rollypay.Invoice("pay_sandbox", "https://pay.rollypay.io/pay/tok_sandbox")
+
+    monkeypatch.setattr(rollypay, "create_invoice", create_invoice)
+    sandbox = await client.post(f"{path}/sandbox-invoice", headers=headers)
+    assert sandbox.status_code == 200
+    assert sandbox.json()["payment_id"] == "pay_sandbox"
+
+    enabled = await client.patch(path, headers=headers, json={"enabled": True})
+    assert enabled.status_code == 422

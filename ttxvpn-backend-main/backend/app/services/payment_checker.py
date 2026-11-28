@@ -1,3 +1,4 @@
+import httpx
 import asyncio
 import logging
 import traceback
@@ -15,6 +16,9 @@ from app.services import payment_disputes
 from app.services import platega as platega_svc
 from app.services import moxin as moxin_svc
 from app.services import cispay as cispay_svc
+from app.services import rollypay
+from app.services.secret_store import get_secret
+from app.services.secret_encryption import SecretCategory
 from app.services import telegram_notify
 from app.services import user_service
 from app.services.user import subscription_freeze
@@ -27,7 +31,7 @@ _IMMEDIATE_SHUTDOWN_TIMEOUT_SECONDS = 5
 _PAYMENT_CHECK_PAGE_SIZE = 500
 _IMMEDIATE_QUEUE_MAXSIZE = 500
 _IMMEDIATE_WORKER_COUNT = 4
-_CHECKABLE_PROVIDERS = ("heleket", "platega", "moxin", "2328pay", "cispay")
+_CHECKABLE_PROVIDERS = ("heleket", "platega", "moxin", "2328pay", "cispay", "rollypay")
 _SETTLED_CHECK_PROVIDERS = ("platega", "cispay")
 
 
@@ -74,7 +78,7 @@ async def _notify_webhook_terminal_status(
 async def _fetch_provider_status(
     provider: str,
     external_id: str | None,
-    expected: moxin_svc.ExpectedPayment | pay2328_svc.ExpectedPayment | cispay_svc.ExpectedPayment | None = None,
+    expected: moxin_svc.ExpectedPayment | pay2328_svc.ExpectedPayment | cispay_svc.ExpectedPayment | rollypay.ExpectedPayment | None = None,
 ) -> str:
     if not external_id:
         raise ValueError("payment has no external_id")
@@ -97,6 +101,14 @@ async def _fetch_provider_status(
         async with AsyncSessionFactory() as db:
             credentials = await cispay_svc.get_credentials(db)
         return await cispay_svc.get_payment_status(credentials, expected)
+    if provider == "rollypay" and isinstance(expected, rollypay.ExpectedPayment):
+        async with AsyncSessionFactory() as db:
+            key = await get_secret(db, "rollypay_api_key", SecretCategory.PAYMENTS)
+        async with httpx.AsyncClient() as client:
+            info = await rollypay.fetch_payment(client, key or "", external_id, expected.order_id, expected.amount)
+        if info.get("test") is not False:
+            raise ValueError("RollyPay status must explicitly identify a live payment")
+        return info.get("status") or ""
     raise ValueError(f"unsupported payment provider: {provider}")
 
 
@@ -112,6 +124,8 @@ def _provider_outcome(provider: str, provider_status: str) -> str | None:
         success, fail = {moxin_svc.SUCCESS_STATUS}, moxin_svc.FAIL_STATUSES
     elif provider == "2328pay":
         success, fail = {"paid", "overpaid"}, {"cancel", "aml_lock", "refund_paid", "refund_fail"}
+    elif provider == "rollypay":
+        success, fail = {"paid"}, set()
     elif provider == "cispay":
         success, fail = {cispay_svc.SUCCESS_STATUS}, cispay_svc.FAIL_STATUSES
     else:
@@ -275,12 +289,13 @@ async def check_payment_by_id(payment_id: int, confirmation_method: str) -> str:
         expected = (
             moxin_svc.expected_payment(payment) if provider == "moxin" else
             pay2328_svc.expected_payment(payment) if provider == "2328pay" else
-            cispay_svc.expected_payment(payment) if provider == "cispay" else None
+            cispay_svc.expected_payment(payment) if provider == "cispay" else
+            rollypay.expected_payment(payment) if provider == "rollypay" else None
         )
         await db.commit()
 
     try:
-        if provider in {"moxin", "2328pay", "cispay"}:
+        if provider in {"moxin", "2328pay", "cispay", "rollypay"}:
             provider_status = await _fetch_provider_status(provider, external_id, expected)
         else:
             provider_status = await _fetch_provider_status(provider, external_id)

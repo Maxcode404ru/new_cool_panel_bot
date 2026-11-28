@@ -103,3 +103,13 @@ async def fetch_payment(
     if _verify_payment(payload, order_id, amount) != payment_id:
         raise RollyPayError("rollypay_payment_mismatch")
     return payload
+
+
+@dataclass(frozen=True)
+class ExpectedPayment:
+    order_id: str
+    amount: Decimal
+
+
+def expected_payment(payment) -> ExpectedPayment:
+    return ExpectedPayment(payment.provider_order_id or "", payment.provider_amount or Decimal(0))

@@ -41,6 +41,27 @@ function providerLabel(provider: AdminPaymentProviderName, t: Translations["admi
 
 export function PaymentProviderCard({ provider, t, onUpdate }: PaymentProviderCardProps) {
   const isPayment2328 = provider.provider === "2328pay";
+  const [sandboxLink, setSandboxLink] = useState<string | null>(null);
+  const [sandboxBusy, setSandboxBusy] = useState(false);
+  const [sandboxError, setSandboxError] = useState(false);
+
+  async function createSandboxInvoice() {
+    setSandboxBusy(true);
+    setSandboxLink(null);
+    setSandboxError(false);
+    try {
+      const response = await fetch("/api/cabinet/admin/payment-providers/rollypay/sandbox-invoice", { method: "POST" });
+      if (!response.ok) throw new Error("sandbox_invoice_failed");
+      const body = await response.json();
+      setSandboxLink(body.payment_url);
+    } catch {
+      setSandboxError(true);
+    } finally {
+      setSandboxBusy(false);
+    }
+  }
+
+  const isRollyPay = provider.provider === "rollypay";
   const isCisPay = provider.provider === "cispay";
   const hasTemplates = provider.provider === "platega" || provider.provider === "moxin" || isPayment2328 || isCisPay;
   const hasPaymentTimeout = provider.provider === "moxin" || isPayment2328;
@@ -176,6 +197,9 @@ export function PaymentProviderCard({ provider, t, onUpdate }: PaymentProviderCa
         }
         addTouchedWriteOnlyField(payload, "merchant_id", isPayment2328 || isCisPay ? merchantId.trim() : merchantId, merchantTouched);
       }
+      if (isRollyPay) {
+        addTouchedWriteOnlyField(payload, "webhook_secret", String(formData.get("webhook_secret") ?? ""), webhookSecretTouched);
+      }
       addTouchedWriteOnlyField(payload, "api_key", String(formData.get("api_key") ?? ""), apiKeyTouched);
     }
 
@@ -297,7 +321,7 @@ export function PaymentProviderCard({ provider, t, onUpdate }: PaymentProviderCa
                 <Switch
                   checked={provider.enabled}
                   onCheckedChange={(enabled) => void toggleProvider(enabled)}
-                  disabled={controlsDisabled}
+                  disabled={controlsDisabled || isRollyPay}
                   ariaLabel={`${providerLabel(provider.provider, t)}: ${t.provider_toggle_label}`}
                 />
               </div>
@@ -336,7 +360,19 @@ export function PaymentProviderCard({ provider, t, onUpdate }: PaymentProviderCa
         )}
         {isPayment2328 && <p className="text-xs text-muted-foreground">{t["2328pay_setup_hint"]}</p>}
         {isCisPay && <p className="text-xs text-muted-foreground">{t.cispay_setup_hint}</p>}
-        {provider.provider !== "stars" && provider.provider !== "moxin" && (
+        {isRollyPay && (
+          <div className="space-y-3">
+            <p className="text-xs text-muted-foreground">{t.rollypay_setup_hint}</p>
+            <SecretField idPrefix="rollypay" name="api_key" label="API key" configured={provider.api_key_configured} onChange={() => setApiKeyTouched(true)} onClear={() => clearSecret("api_key")} disabled={controlsDisabled} t={t} />
+            <SecretField idPrefix="rollypay" name="webhook_secret" label="Signing secret" configured={provider.webhook_secret_configured} onChange={() => setWebhookSecretTouched(true)} onClear={() => clearSecret("webhook_secret")} disabled={controlsDisabled} t={t} />
+            <Button type="button" variant="secondary" disabled={!provider.ready || sandboxBusy} onClick={() => void createSandboxInvoice()}>
+              {sandboxBusy ? t.saving : t.rollypay_sandbox}
+            </Button>
+            {sandboxLink && <a className="block underline" href={sandboxLink} target="_blank" rel="noreferrer">{t.rollypay_open_sandbox}</a>}
+            {sandboxError && <p role="alert" className="text-sm text-accent-bright">{t.rollypay_sandbox_error}</p>}
+          </div>
+        )}
+        {provider.provider !== "stars" && provider.provider !== "moxin" && !isRollyPay && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <SecretField idPrefix={provider.provider} name="merchant_id" label={isPayment2328 ? t["2328pay_merchant_id_label"] : isCisPay ? t.cispay_merchant_id_label : t.merchant_id_label} hint={isPayment2328 ? t["2328pay_merchant_id_hint"] : isCisPay ? t.cispay_merchant_id_hint : undefined} configured={provider.merchant_id_configured} onChange={() => setMerchantTouched(true)} onClear={() => clearSecret("merchant_id")} disabled={controlsDisabled} t={t} />
             <SecretField idPrefix={provider.provider} name="api_key" label={isPayment2328 ? t["2328pay_api_key_label"] : isCisPay ? t.cispay_api_key_label : t.api_key_label} hint={isPayment2328 ? t["2328pay_api_key_hint"] : isCisPay ? t.cispay_api_key_hint : undefined} configured={provider.api_key_configured} onChange={() => setApiKeyTouched(true)} onClear={() => clearSecret("api_key")} disabled={controlsDisabled} t={t} />

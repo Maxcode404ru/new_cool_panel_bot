@@ -1,7 +1,9 @@
 from datetime import datetime
 from decimal import Decimal
 from typing import Literal
-from uuid import UUID
+from uuid import UUID, uuid4
+
+import httpx
 
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
@@ -14,14 +16,15 @@ from app.models import PaymentMethod
 from app.services import moxin as moxin_svc
 from app.services import pay2328 as pay2328_svc
 from app.services import cispay as cispay_svc
+from app.services import rollypay
 from app.services import payment_provider_settings as provider_svc
 from app.services.runtime_settings import refresh_runtime_settings
 from app.services.secret_encryption import SecretCategory
-from app.services.secret_store import set_secret
+from app.services.secret_store import get_secret, set_secret
 
 router = APIRouter(prefix="/admin/payment-providers", tags=["admin-payment-providers"])
 
-_PROVIDERS = ("heleket", "platega", "moxin", "2328pay", "cispay", "stars")
+_PROVIDERS = ("heleket", "platega", "moxin", "2328pay", "cispay", "rollypay", "stars")
 
 
 class AdminPaymentProviderOut(BaseModel):
@@ -117,7 +120,7 @@ async def _output(db: AsyncSession, provider: str) -> AdminPaymentProviderOut:
             cispay_ready = False
     return AdminPaymentProviderOut(
         provider=provider,
-        enabled=row.enabled if row else True,
+        enabled=row.enabled if row else provider != "rollypay",
         webhook_path=snapshot.webhook_path,
         merchant_id_configured=bool(merchant and merchant.ciphertext),
         api_key_configured=configured["api_key"],
@@ -134,7 +137,9 @@ async def _output(db: AsyncSession, provider: str) -> AdminPaymentProviderOut:
         ready=(
             bool(row and row.shop_id and configured["webhook_secret"] and auth_mode)
             if provider == "moxin" else
-            cispay_ready if provider == "cispay" else pay2328_ready
+            cispay_ready if provider == "cispay" else
+            bool(configured["api_key"] and configured["webhook_secret"]) if provider == "rollypay" else
+            pay2328_ready
         ),
         description_subscription_ru=(row.description_subscription_ru if row else None),
         description_subscription_en=(row.description_subscription_en if row else None),
@@ -166,6 +171,14 @@ async def update_admin_payment_provider(
     if "enabled" in body.model_fields_set and body.enabled is None:
         raise HTTPException(status_code=422, detail="invalid_payment_provider_enabled")
     moxin_fields = {"shop_id", "public_key", "webhook_secret", "cash_key"}
+    if provider == "rollypay":
+        moxin_fields.remove("webhook_secret")
+        if body.enabled is True:
+            raise HTTPException(status_code=422, detail="rollypay_checkout_unavailable")
+        if body.api_key and (
+            not body.api_key.isascii() or any(char.isspace() for char in body.api_key)
+        ):
+            raise HTTPException(status_code=422, detail="invalid_payment_provider_secret")
     if provider != "moxin" and body.model_fields_set & moxin_fields:
         raise HTTPException(status_code=422, detail="moxin_fields_only")
     if "payment_timeout_minutes" in body.model_fields_set:
@@ -202,6 +215,7 @@ async def update_admin_payment_provider(
     if row is None:
         row = PaymentProviderSettings(
             provider=provider,
+            enabled=provider != "rollypay",
             webhook_path=provider_svc.DEFAULT_WEBHOOK_PATHS[provider],
         )
         db.add(row)
@@ -264,7 +278,7 @@ async def update_admin_payment_provider(
             value = getattr(body, field)
             if value and (not value.isascii() or not value.strip() or any(ch.isspace() for ch in value)):
                 raise HTTPException(status_code=422, detail="invalid_moxin_secret")
-            if value and field == "webhook_secret" and not value.startswith(moxin_svc.WEBHOOK_SECRET_PREFIX):
+            if provider == "moxin" and value and field == "webhook_secret" and not value.startswith(moxin_svc.WEBHOOK_SECRET_PREFIX):
                 raise HTTPException(status_code=422, detail="invalid_moxin_webhook_secret")
             if value and field == "cash_key" and not value.startswith(moxin_svc.CASH_KEY_PREFIX):
                 raise HTTPException(status_code=422, detail="invalid_moxin_cash_key")
@@ -293,3 +307,19 @@ async def update_admin_payment_provider(
     await db.refresh(row)
     await refresh_runtime_settings(db, import_legacy=False)
     return await _output(db, provider)
+
+
+@router.post("/rollypay/sandbox-invoice", dependencies=[AdminAuth])
+async def create_rollypay_sandbox_invoice(db: AsyncSession = DB):
+    api_key = await get_secret(db, "rollypay_api_key", SecretCategory.PAYMENTS)
+    signing_secret = await get_secret(db, "rollypay_webhook_secret", SecretCategory.PAYMENTS)
+    if not api_key or not signing_secret:
+        raise HTTPException(status_code=409, detail="rollypay_not_configured")
+    try:
+        async with httpx.AsyncClient() as client:
+            invoice = await rollypay.create_invoice(
+                client, api_key, f"prisma_sandbox_{uuid4().hex}", Decimal("100.00"), test=True,
+            )
+    except rollypay.RollyPayError as exc:
+        raise HTTPException(status_code=502, detail="payment_provider_error") from exc
+    return {"payment_url": invoice.pay_url, "payment_id": invoice.payment_id}

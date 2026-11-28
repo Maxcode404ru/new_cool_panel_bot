@@ -1,7 +1,9 @@
 import logging
 import math
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
+
+import httpx
 from datetime import datetime, timezone
 from uuid import uuid4
 
@@ -16,6 +18,9 @@ from app.services import platega as platega_svc
 from app.services import moxin as moxin_svc
 from app.services import pay2328 as pay2328_svc
 from app.services import cispay as cispay_svc
+from app.services import rollypay
+from app.services.secret_encryption import SecretCategory
+from app.services.secret_store import get_secret
 from app.services.payment_provider_settings import (
     get_provider_snapshot,
     localized_description,
@@ -339,6 +344,40 @@ async def create_cispay_invoice(
     )
     result["recreate_after_seconds"] = await recreate_after_seconds(db)
     return result
+
+
+async def create_rollypay_invoice(
+    db: AsyncSession, payment: Payment, *, amount_rub: Decimal,
+    method_key: str, markup_pct: Decimal,
+) -> dict:
+    await require_provider_enabled(db, "rollypay")
+    api_key = await get_secret(db, "rollypay_api_key", SecretCategory.PAYMENTS)
+    signing_secret = await get_secret(db, "rollypay_webhook_secret", SecretCategory.PAYMENTS)
+    if not api_key or not signing_secret:
+        raise HTTPException(status_code=503, detail="rollypay_not_configured")
+    order_id = _new_provider_reference()
+    provider_amount = (amount_rub * (1 + markup_pct / 100)).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP,
+    )
+    try:
+        async with httpx.AsyncClient() as client:
+            invoice = await rollypay.create_invoice(
+                client, api_key, order_id, provider_amount, test=False,
+            )
+    except rollypay.RollyPayError as exc:
+        raise HTTPException(status_code=502, detail=PROVIDER_ERROR_DETAIL) from exc
+    payment.provider_order_id = order_id
+    payment.provider_amount = provider_amount
+    await _persist_created_payment(
+        db, payment, external_id=invoice.payment_id, payment_url=invoice.pay_url,
+        display_amount=provider_amount, display_currency="RUB",
+    )
+    return {
+        "url": invoice.pay_url, "transaction_id": invoice.payment_id,
+        "order_id": order_id, "method_key": method_key, "rub_amount": amount_rub,
+        "display_amount": provider_amount, "display_currency": "RUB",
+        "markup_percent": markup_pct, "recreate_after_seconds": await recreate_after_seconds(db),
+    }
 
 
 async def check_payment_status(db: AsyncSession, payment: Payment) -> "PaymentCheckStatus":
