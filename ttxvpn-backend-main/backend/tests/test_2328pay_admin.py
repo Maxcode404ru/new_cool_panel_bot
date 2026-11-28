@@ -30,7 +30,7 @@ async def _admin_headers(make_user, cabinet_auth, monkeypatch):
     return cabinet_auth(admin)
 
 
-async def test_admin_provider_list_includes_2328pay_and_cispay_when_unconfigured(db):
+async def test_admin_provider_list_includes_unconfigured_providers(db):
     providers = await list_admin_payment_providers(db=db)
 
     assert [provider.provider for provider in providers] == [
@@ -39,6 +39,7 @@ async def test_admin_provider_list_includes_2328pay_and_cispay_when_unconfigured
         "moxin",
         "2328pay",
         "cispay",
+        "rollypay",
         "stars",
     ]
     pay2328_provider = next(provider for provider in providers if provider.provider == "2328pay")

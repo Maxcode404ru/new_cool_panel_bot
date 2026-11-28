@@ -62,6 +62,7 @@ async def test_public_payment_method_exposes_canonical_english_display_name(db):
 def test_supported_payment_methods_are_mir_only_for_cards():
     assert payment_methods_svc.SUPPORTED_PAYMENT_METHODS == {
         "2328pay": frozenset({"crypto"}),
+        "rollypay": frozenset({"sbp"}),
         "cispay": frozenset({"sbp", "card_mir", "crypto"}),
         "moxin": frozenset({"sbp", "crypto"}),
         "platega": frozenset({"sbp", "card_mir", "crypto"}),
