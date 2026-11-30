@@ -321,7 +321,7 @@ export function PaymentProviderCard({ provider, t, onUpdate }: PaymentProviderCa
                 <Switch
                   checked={provider.enabled}
                   onCheckedChange={(enabled) => void toggleProvider(enabled)}
-                  disabled={controlsDisabled || isRollyPay}
+                  disabled={controlsDisabled}
                   ariaLabel={`${providerLabel(provider.provider, t)}: ${t.provider_toggle_label}`}
                 />
               </div>

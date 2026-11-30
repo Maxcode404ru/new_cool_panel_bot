@@ -227,7 +227,7 @@ def plans_keyboard(
 # Icon per flat-method "kind" (services.payment_methods.flat_methods()).
 _METHOD_ICON = {
     "platega": "platega", "heleket": "heleket", "moxin": "topup", "2328pay": "topup",
-    "cispay": "topup", "stars": "stars",
+    "cispay": "topup", "rollypay": "topup", "stars": "stars",
 }
 
 
@@ -243,7 +243,7 @@ def _method_callback_pay(m: dict, plan_id: int) -> str:
         return f"pay:platega:m:{m['method_id']}:{plan_id}"
     if m["kind"] == "heleket":
         return f"pay:heleket:m:{m['currency']}:{plan_id}"
-    if m["kind"] in ("moxin", "2328pay", "cispay"):
+    if m["kind"] in ("moxin", "2328pay", "cispay", "rollypay"):
         return f"pay:{m['kind']}:m:{m['method_key']}:{plan_id}"
     return f"pay:stars:{plan_id}"
 
@@ -253,7 +253,7 @@ def _method_callback_topup(m: dict) -> str:
         return f"topup:method:platega:{m['method_id']}"
     if m["kind"] == "heleket":
         return f"topup:method:heleket:{m['currency']}"
-    if m["kind"] in ("moxin", "2328pay", "cispay"):
+    if m["kind"] in ("moxin", "2328pay", "cispay", "rollypay"):
         return f"topup:method:{m['kind']}:{m['method_key']}"
     return "topup:method:stars"
 

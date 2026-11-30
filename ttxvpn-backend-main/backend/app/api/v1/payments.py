@@ -599,7 +599,7 @@ async def create_moxin_topup(body: MoxinBotTopupRequest, db: AsyncSession = DB):
 
 @router.post("/{provider}/check/{payment_id}", response_model=PaymentCheckResponse, dependencies=[InternalAuth])
 async def check_payment(provider: str, payment_id: int, telegram_id: int, db: AsyncSession = DB):
-    if provider not in ("heleket", "platega", "moxin", "cispay"):
+    if provider not in ("heleket", "platega", "moxin", "cispay", "rollypay"):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unsupported provider")
 
     result = await db.execute(

@@ -416,25 +416,27 @@ async def _create_pay2328_invoice(call: CallbackQuery, state: FSMContext, t: dic
 
 # ─── cisPay ──────────────────────────────────────────────────────────────────
 
-@router.callback_query(F.data.startswith("pay:cispay:m:"))
+@router.callback_query(F.data.startswith(("pay:cispay:m:", "pay:rollypay:m:")))
 async def cb_pay_cispay_method(call: CallbackQuery, state: FSMContext, t: dict, lang: str) -> None:
     if not await get_user_or_error(call, t):
         return
     parts = call.data.split(":")
-    method_key = pm.canonical_cispay_method_key(parts[3])
+    provider = parts[1]
+    method_key = pm.canonical_cispay_method_key(parts[3]) if provider == pm.CISPAY_PROVIDER else parts[3]
+    method_keys = pm.CISPAY_METHOD_KEYS if provider == pm.CISPAY_PROVIDER else pm.ROLLYPAY_METHOD_KEYS
     plan_id = int(parts[4])
-    if method_key not in pm.CISPAY_METHOD_KEYS:
+    if method_key not in method_keys:
         await answer_error(call, t)
         return
     payment_back_callback = (await state.get_data()).get("payment_back_callback", f"plan:{plan_id}")
     if not await maintenance_guard(call, t, lang, payment_back_callback):
         return
     await call.answer()
-    await _create_cispay_invoice(call, state, t, plan_id, method_key)
+    await _create_keyed_rub_invoice(call, state, t, plan_id, method_key, provider)
 
 
-async def _create_cispay_invoice(
-    call: CallbackQuery, state: FSMContext, t: dict, plan_id: int, method_key: str
+async def _create_keyed_rub_invoice(
+    call: CallbackQuery, state: FSMContext, t: dict, plan_id: int, method_key: str, provider: str
 ) -> None:
     payment_back_callback = (await state.get_data()).get("payment_back_callback", f"plan:{plan_id}")
     try:
@@ -458,7 +460,8 @@ async def _create_cispay_invoice(
     period = await _resolve_selected_period(state, plan)
 
     try:
-        result = await api.create_cispay_invoice(
+        create_invoice = api.create_cispay_invoice if provider == pm.CISPAY_PROVIDER else api.create_rollypay_invoice
+        result = await create_invoice(
             telegram_id=call.from_user.id,
             plan_id=plan_id,
             period_id=period["id"] if period else None,
@@ -484,12 +487,12 @@ async def _create_cispay_invoice(
         t=t,
         plan=plan,
         plan_id=plan_id,
-        provider=pm.CISPAY_PROVIDER,
+        provider=provider,
         payment_url=result["payment_url"],
         payment_id=result["payment_id"],
         amount_line=_cispay_amount_line(result, t),
         qr_data=result.get("qr_data"),
-        method_label=_cispay_method_label(method_key),
+        method_label="RollyPay (SBP)" if provider == pm.ROLLYPAY_PROVIDER else _cispay_method_label(method_key),
         back_callback=payment_back_callback,
     )
 

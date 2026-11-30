@@ -176,7 +176,9 @@ async def update_admin_payment_provider(
     if provider == "rollypay":
         moxin_fields.remove("webhook_secret")
         if body.enabled is True:
-            raise HTTPException(status_code=422, detail="rollypay_checkout_unavailable")
+            payment_settings = await get_payment_settings(db)
+            if payment_settings.webhook_base_url == DEFAULT_PAYMENT_WEBHOOK_BASE_URL:
+                raise HTTPException(status_code=422, detail="rollypay_webhook_url_not_configured")
         if body.api_key and (
             not body.api_key.isascii() or any(char.isspace() for char in body.api_key)
         ):

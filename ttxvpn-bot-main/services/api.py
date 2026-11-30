@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 _BASE = settings.backend_url.rstrip("/")
 ERROR_REPORT_PATH = "/api/system/errors"
 ERROR_REPORT_MAX_BODY_BYTES = 2 * 1024 * 1024
-PAYMENT_CHECK_PROVIDERS = frozenset({"heleket", "platega", "moxin", "2328pay", "cispay"})
+PAYMENT_CHECK_PROVIDERS = frozenset({"heleket", "platega", "moxin", "2328pay", "cispay", "rollypay"})
 _SAFE_LOG_DETAILS = frozenset({
     "maintenance_active",
     "rate_limit_exceeded",
@@ -804,6 +804,30 @@ async def create_cispay_invoice(
 
 async def create_cispay_topup(telegram_id: int, amount_rub: Decimal, method_key: str) -> dict:
     return await _post("/api/payments/cispay/topup", {
+        "telegram_id": telegram_id,
+        "amount_rub": str(amount_rub.quantize(Decimal("0.01"))),
+        "payment_method": method_key,
+    })
+
+
+async def create_rollypay_invoice(
+    telegram_id: int,
+    plan_id: int,
+    method_key: str,
+    period_id: int | None = None,
+) -> dict:
+    body: dict = {
+        "telegram_id": telegram_id,
+        "plan_id": plan_id,
+        "payment_method": method_key,
+    }
+    if period_id is not None:
+        body["period_id"] = period_id
+    return await _post("/api/payments/rollypay/create", body)
+
+
+async def create_rollypay_topup(telegram_id: int, amount_rub: Decimal, method_key: str) -> dict:
+    return await _post("/api/payments/rollypay/topup", {
         "telegram_id": telegram_id,
         "amount_rub": str(amount_rub.quantize(Decimal("0.01"))),
         "payment_method": method_key,

@@ -16,6 +16,8 @@ MOXIN_METHOD_KEYS = ("sbp", "crypto")
 PAY2328_PROVIDER = "2328pay"
 PAY2328_METHOD_KEYS = ("crypto",)
 CISPAY_PROVIDER = "cispay"
+ROLLYPAY_PROVIDER = "rollypay"
+ROLLYPAY_METHOD_KEYS = ("sbp",)
 CISPAY_METHOD_KEYS = ("sbp", "card_mir", "crypto")
 
 # Card keys from already-sent cisPay buttons. They are accepted on input and
@@ -29,6 +31,7 @@ _KEYED_PROVIDERS: dict[str, tuple[str, ...]] = {
     MOXIN_PROVIDER: MOXIN_METHOD_KEYS,
     PAY2328_PROVIDER: PAY2328_METHOD_KEYS,
     CISPAY_PROVIDER: CISPAY_METHOD_KEYS,
+    ROLLYPAY_PROVIDER: ROLLYPAY_METHOD_KEYS,
 }
 
 # Provider ids that callback buttons in already-sent messages may still carry:

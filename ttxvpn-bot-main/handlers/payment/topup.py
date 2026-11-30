@@ -53,7 +53,7 @@ def _flat_item_provider(item: dict) -> tuple[str, object]:
         return "platega", item["method_id"]
     if item["kind"] == "heleket":
         return "heleket", item["currency"]
-    if item["kind"] in (pm.MOXIN_PROVIDER, pm.PAY2328_PROVIDER, pm.CISPAY_PROVIDER):
+    if item["kind"] in (pm.MOXIN_PROVIDER, pm.PAY2328_PROVIDER, pm.CISPAY_PROVIDER, pm.ROLLYPAY_PROVIDER):
         return item["kind"], item["method_key"]
     return "stars", "stars"
 
@@ -116,7 +116,7 @@ async def cb_topup_method(call: CallbackQuery, state: FSMContext, t: dict, lang:
         if item is None and method_id not in pm.PLATEGA_METHOD_IDS.values():
             await answer_error(call, t, "error_payment_method_removed")
             return
-    elif kind in (pm.MOXIN_PROVIDER, pm.PAY2328_PROVIDER, pm.CISPAY_PROVIDER):
+    elif kind in (pm.MOXIN_PROVIDER, pm.PAY2328_PROVIDER, pm.CISPAY_PROVIDER, pm.ROLLYPAY_PROVIDER):
         method_key = parts[3] if len(parts) > 3 else None
         if kind == pm.CISPAY_PROVIDER and method_key:
             method_key = pm.canonical_cispay_method_key(method_key)
@@ -199,6 +199,10 @@ async def _create_topup_invoice(
             )
             amount_line = _pay2328_amount_line(result, t)
             provider_label = _pay2328_method_label()
+        elif provider == pm.ROLLYPAY_PROVIDER:
+            result = await api.create_rollypay_topup(telegram_id, Decimal(amount), str(method))
+            amount_line = _cispay_amount_line(result, t)
+            provider_label = "RollyPay (SBP)"
         elif provider == pm.CISPAY_PROVIDER:
             method_key = pm.canonical_cispay_method_key(str(method))
             result = await api.create_cispay_topup(
@@ -267,6 +271,9 @@ async def _enter_topup_amount(
     elif provider == pm.PAY2328_PROVIDER:
         min_amount = pm.pay2328_min_amount(methods, str(method))
         method_label = str(method)
+    elif provider == pm.ROLLYPAY_PROVIDER:
+        min_amount = next(m["min_amount_rub"] for m in methods if m["provider"] == provider and m["method_key"] == method)
+        method_label = "RollyPay (SBP)"
     elif provider == pm.CISPAY_PROVIDER:
         method = pm.canonical_cispay_method_key(str(method))
         min_amount = pm.cispay_min_amount(methods, method)
