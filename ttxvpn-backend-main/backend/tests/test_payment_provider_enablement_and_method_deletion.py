@@ -249,7 +249,7 @@ async def test_admin_delete_http_contract_returns_empty_204_and_not_found_404(
     telegram_auth.parse_owner_id.cache_clear()
 
 
-async def test_rollypay_credentials_are_write_only_and_checkout_is_disabled(
+async def test_rollypay_credentials_are_write_only_and_enablement_requires_webhook(
     client, cabinet_auth, make_user, monkeypatch,
 ):
     admin = await make_user(telegram_id=930000302)
@@ -283,5 +283,22 @@ async def test_rollypay_credentials_are_write_only_and_checkout_is_disabled(
     assert sandbox.status_code == 200
     assert sandbox.json()["payment_id"] == "pay_sandbox"
 
+    from dataclasses import replace
+
+    from app.api.v1 import admin_payment_providers
+    from app.services.payment_settings import default_payment_settings
+
+    snapshot = default_payment_settings()
+
+    async def configured_payment_settings(_db):
+        return snapshot
+
+    monkeypatch.setattr(admin_payment_providers, "get_payment_settings", configured_payment_settings)
     enabled = await client.patch(path, headers=headers, json={"enabled": True})
     assert enabled.status_code == 422
+    assert enabled.json()["detail"] == "rollypay_webhook_url_not_configured"
+
+    snapshot = replace(snapshot, webhook_base_url="https://hooks.example.test")
+    enabled = await client.patch(path, headers=headers, json={"enabled": True})
+    assert enabled.status_code == 200
+    assert enabled.json()["enabled"] is True
