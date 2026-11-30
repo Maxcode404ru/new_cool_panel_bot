@@ -319,15 +319,20 @@ async def create_rollypay_sandbox_invoice(db: AsyncSession = DB):
         raise HTTPException(status_code=409, detail="rollypay_not_configured")
     payment_settings = await get_payment_settings(db)
     provider = await provider_svc.get_provider_snapshot(db, "rollypay")
+    site_origin = settings.get_public_https_origin()
     callback_base = payment_settings.webhook_base_url
     if callback_base == DEFAULT_PAYMENT_WEBHOOK_BASE_URL:
-        callback_base = settings.get_public_https_origin()
+        callback_base = site_origin
     callback_url = callback_base + provider.webhook_path if callback_base else None
     try:
         async with httpx.AsyncClient() as client:
             invoice = await rollypay.create_invoice(
                 client, api_key, f"prisma_sandbox_{uuid4().hex}", Decimal("100.00"), test=True,
                 callback_url=callback_url,
+                return_url=(
+                    f"{site_origin}/admin/commerce/payment-providers?section=rollypay"
+                    if site_origin else None
+                ),
             )
     except rollypay.RollyPayError as exc:
         raise HTTPException(status_code=502, detail="payment_provider_error") from exc

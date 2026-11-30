@@ -79,6 +79,7 @@ def _verify_payment(payload: dict, order_id: str, amount: Decimal) -> str:
 async def create_invoice(
     client: httpx.AsyncClient, api_key: str, order_id: str, amount: Decimal,
     *, test: bool = True, callback_url: str | None = None,
+    return_url: str | None = None,
 ) -> Invoice:
     if not order_id or not amount.is_finite() or amount <= 0 or amount != round(amount, 2):
         raise RollyPayError("rollypay_invalid_invoice")
@@ -88,6 +89,9 @@ async def create_invoice(
     }
     if callback_url:
         request_body["callback_url"] = callback_url
+    if return_url:
+        request_body["success_redirect_url"] = return_url
+        request_body["fail_redirect_url"] = return_url
     payload = await _request(client, api_key, "POST", "/payments", json=request_body)
     payment_id = _verify_payment(payload, order_id, amount)
     pay_url = payload.get("pay_url")

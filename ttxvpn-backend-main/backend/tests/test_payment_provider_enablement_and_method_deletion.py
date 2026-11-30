@@ -271,7 +271,7 @@ async def test_rollypay_credentials_are_write_only_and_checkout_is_disabled(
 
     from app.services import rollypay
 
-    async def create_invoice(_client, api_key, order_id, amount, *, test, callback_url):
+    async def create_invoice(_client, api_key, order_id, amount, *, test, callback_url, return_url):
         assert api_key == "rpk_test_only"
         assert order_id.startswith("prisma_sandbox_")
         assert str(amount) == "100.00"
