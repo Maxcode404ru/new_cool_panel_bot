@@ -7,7 +7,7 @@ export interface AdminPaymentMethodDefinition {
 }
 
 export const ADMIN_PAYMENT_METHOD_DEFINITIONS: readonly AdminPaymentMethodDefinition[] = [
-  { key: "sbp", label: "SBP", providers: ["platega", "moxin", "cispay"] },
+  { key: "sbp", label: "SBP", providers: ["platega", "moxin", "cispay", "rollypay"] },
   { key: "card_mir", label: "CARD MIR", providers: ["platega", "cispay"] },
   { key: "crypto", label: "CRYPTO", providers: ["heleket", "platega", "moxin", "2328pay", "cispay"] },
   { key: "stars", label: "STARS", providers: ["stars"] },

@@ -243,7 +243,7 @@ function CreatePaymentMethodForm({ t, onCancel, onCreate }: CreatePaymentMethodF
       markup_percent: markupValue,
       display_name_ru: definition.label,
       display_name_en: definition.label,
-      scope: "both",
+      scope: provider === "rollypay" ? "bot" : "both",
       enabled: true,
     });
     setPending(false);

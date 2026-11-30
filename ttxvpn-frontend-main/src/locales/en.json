@@ -2218,7 +2218,8 @@
     "unavailable_error": "The backend is temporarily unavailable. Try again later.",
     "provider_moxin": "Moxin",
     "provider_2328pay": "2328pay",
-    "provider_cispay": "cisPay"
+    "provider_cispay": "cisPay",
+    "provider_rollypay": "RollyPay"
   },
   "admin_migration": {
     "sidebar_aria_label": "Database migration sections",

@@ -29,12 +29,13 @@ interface PaymentMethodCardProps {
   deleteDisabled: boolean;
 }
 
-const PROVIDER_LABEL_KEYS: Record<AdminPaymentMethodProvider, "provider_heleket" | "provider_platega" | "provider_moxin" | "provider_2328pay" | "provider_cispay" | "provider_stars"> = {
+const PROVIDER_LABEL_KEYS: Record<AdminPaymentMethodProvider, "provider_heleket" | "provider_platega" | "provider_moxin" | "provider_2328pay" | "provider_cispay" | "provider_rollypay" | "provider_stars"> = {
   heleket: "provider_heleket",
   platega: "provider_platega",
   moxin: "provider_moxin",
   "2328pay": "provider_2328pay",
   cispay: "provider_cispay",
+  rollypay: "provider_rollypay",
   stars: "provider_stars",
 };
 

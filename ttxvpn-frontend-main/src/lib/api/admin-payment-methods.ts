@@ -10,7 +10,7 @@ export interface AdminPaymentMethodOption {
 }
 
 export type PaymentMethodScope = "site" | "bot" | "both";
-export type AdminPaymentMethodProvider = "heleket" | "platega" | "moxin" | "2328pay" | "cispay" | "stars";
+export type AdminPaymentMethodProvider = "heleket" | "platega" | "moxin" | "2328pay" | "cispay" | "rollypay" | "stars";
 export type AdminPaymentMethodKey = "sbp" | "card_mir" | "crypto" | "stars";
 
 export interface AdminPaymentMethod {
