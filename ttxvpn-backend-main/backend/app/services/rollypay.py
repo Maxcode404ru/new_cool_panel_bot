@@ -11,7 +11,9 @@ from uuid import uuid4
 import httpx
 
 BASE_URL = "https://rollypay.io/api/v1"
-_PAYMENT_ID = re.compile(r"pay_[A-Za-z0-9-]{1,100}")
+_PAYMENT_ID = re.compile(
+    r"(?:pay_[A-Za-z0-9-]{1,100}|[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})"
+)
 _SIGNATURE = re.compile(r"[0-9a-fA-F]{64}")
 
 
