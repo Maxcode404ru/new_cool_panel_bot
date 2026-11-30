@@ -21,11 +21,7 @@ def main_reply_keyboard(t: dict) -> ReplyKeyboardMarkup:
                 KeyboardButton(text=t["btn_settings"], icon_custom_emoji_id=e_icon("settings")),
             ],
             [
-                KeyboardButton(text=t["btn_info"], icon_custom_emoji_id=e_icon("info")),
                 KeyboardButton(text=t["btn_referral"], icon_custom_emoji_id=e_icon("referral")),
-            ],
-            [
-                KeyboardButton(text=t["btn_support"], icon_custom_emoji_id=e_icon("info")),
             ],
         ],
         resize_keyboard=True,

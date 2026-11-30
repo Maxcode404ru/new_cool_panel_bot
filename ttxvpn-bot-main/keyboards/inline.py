@@ -168,12 +168,6 @@ def information_keyboard(
 ) -> InlineKeyboardMarkup:
     visibility = visibility or {}
     rows = []
-    if visibility.get("news", True):
-        rows.append([InlineKeyboardButton(
-            text=t["btn_info_news"],
-            url="https://t.me/TTXVPN",
-            icon_custom_emoji_id=e_icon("info"),
-        )])
     if visibility.get("faq", True):
         rows.append([InlineKeyboardButton(
             text=t["btn_info_faq"],
