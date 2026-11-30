@@ -17,7 +17,9 @@ from app.services import moxin as moxin_svc
 from app.services import pay2328 as pay2328_svc
 from app.services import cispay as cispay_svc
 from app.services import rollypay
+from app.config import settings
 from app.services import payment_provider_settings as provider_svc
+from app.services.payment_settings import DEFAULT_PAYMENT_WEBHOOK_BASE_URL, get_payment_settings
 from app.services.runtime_settings import refresh_runtime_settings
 from app.services.secret_encryption import SecretCategory
 from app.services.secret_store import get_secret, set_secret
@@ -315,10 +317,17 @@ async def create_rollypay_sandbox_invoice(db: AsyncSession = DB):
     signing_secret = await get_secret(db, "rollypay_webhook_secret", SecretCategory.PAYMENTS)
     if not api_key or not signing_secret:
         raise HTTPException(status_code=409, detail="rollypay_not_configured")
+    payment_settings = await get_payment_settings(db)
+    provider = await provider_svc.get_provider_snapshot(db, "rollypay")
+    callback_base = payment_settings.webhook_base_url
+    if callback_base == DEFAULT_PAYMENT_WEBHOOK_BASE_URL:
+        callback_base = settings.get_public_https_origin()
+    callback_url = callback_base + provider.webhook_path if callback_base else None
     try:
         async with httpx.AsyncClient() as client:
             invoice = await rollypay.create_invoice(
                 client, api_key, f"prisma_sandbox_{uuid4().hex}", Decimal("100.00"), test=True,
+                callback_url=callback_url,
             )
     except rollypay.RollyPayError as exc:
         raise HTTPException(status_code=502, detail="payment_provider_error") from exc

@@ -26,7 +26,7 @@ from app.services.payment_provider_settings import (
     localized_description,
     require_provider_enabled,
 )
-from app.services.payment_settings import get_payment_settings
+from app.services.payment_settings import DEFAULT_PAYMENT_WEBHOOK_BASE_URL, get_payment_settings
 from app.services.user.accounts import get_preferred_email
 
 logger = logging.getLogger(__name__)
@@ -355,6 +355,11 @@ async def create_rollypay_invoice(
     signing_secret = await get_secret(db, "rollypay_webhook_secret", SecretCategory.PAYMENTS)
     if not api_key or not signing_secret:
         raise HTTPException(status_code=503, detail="rollypay_not_configured")
+    payment_settings = await get_payment_settings(db)
+    provider = await get_provider_snapshot(db, "rollypay")
+    if payment_settings.webhook_base_url == DEFAULT_PAYMENT_WEBHOOK_BASE_URL:
+        raise HTTPException(status_code=503, detail="rollypay_webhook_url_not_configured")
+    callback_url = payment_settings.webhook_base_url + provider.webhook_path
     order_id = _new_provider_reference()
     provider_amount = (amount_rub * (1 + markup_pct / 100)).quantize(
         Decimal("0.01"), rounding=ROUND_HALF_UP,
@@ -362,7 +367,7 @@ async def create_rollypay_invoice(
     try:
         async with httpx.AsyncClient() as client:
             invoice = await rollypay.create_invoice(
-                client, api_key, order_id, provider_amount, test=False,
+                client, api_key, order_id, provider_amount, test=False, callback_url=callback_url,
             )
     except rollypay.RollyPayError as exc:
         raise HTTPException(status_code=502, detail=PROVIDER_ERROR_DETAIL) from exc
