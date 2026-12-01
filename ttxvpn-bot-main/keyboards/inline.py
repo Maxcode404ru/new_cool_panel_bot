@@ -140,7 +140,7 @@ def support_keyboard(t: dict) -> InlineKeyboardMarkup:
         )],
         [InlineKeyboardButton(
             text=t["btn_support_telegram"],
-            url="https://t.me/prodTWENTUR",
+            url="https://t.me/PrismaVPN_support_bot",
             icon_custom_emoji_id=e_icon("info"),
         )],
         [InlineKeyboardButton(text=t["btn_close"], callback_data="ui:close", icon_custom_emoji_id=e_icon("close"))],
