@@ -106,8 +106,10 @@ async def _fetch_provider_status(
             key = await get_secret(db, "rollypay_api_key", SecretCategory.PAYMENTS)
         async with httpx.AsyncClient() as client:
             info = await rollypay.fetch_payment(client, key or "", external_id, expected.order_id, expected.amount)
-        if info.get("test") is not False:
-            raise ValueError("RollyPay status must explicitly identify a live payment")
+        # Only live invoices are persisted locally. Some status responses omit
+        # the test flag, so check it when present and reject sandbox explicitly.
+        if info.get("test", False) is not False or info.get("environment") == "sandbox":
+            raise ValueError("RollyPay status indicates a test payment or invalid test flag")
         return info.get("status") or ""
     raise ValueError(f"unsupported payment provider: {provider}")
 
