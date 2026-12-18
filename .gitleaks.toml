@@ -1,0 +1,27 @@
+# Gitleaks configuration for the imported monorepo history.
+#
+# Two findings in pre-monorepo history are confirmed false positives:
+#   - a synthetic API key in a backend test file:
+#     services/backend/backend/tests/test_pay2328_invoice.py at ca7fb61e...
+#     (`API_KEY = "2328-invoice-api-key-test"`)
+#   - documentation prose listing secret categories:
+#     services/backend/AGENT.md at c8ce3acd...
+#     ("... encryption keys, JWT/internal/bot and PITR API keys")
+#
+# Only those exact commits are exempt; every other commit is scanned with the
+# default rules. Justification is recorded in docs/ci-cd.md.
+[extend]
+useDefault = true
+
+# Commit-scoped only: path-scoped allowlists would also hide future findings
+# in those paths. These two commits are immutable history and were checked by
+# hand (synthetic `API_KEY = "2328-invoice-api-key-test"` in
+# services/backend/backend/tests/test_pay2328_invoice.py; prose listing
+# "JWT/internal/bot and PITR API keys" in services/backend/AGENT.md).
+[[allowlists]]
+description = "Synthetic test API key, historical backend test commit"
+commits = ["ca7fb61e623506bd12f2d80d601d12df81149d68d50a6345f31a080ed4a6affe"]
+
+[[allowlists]]
+description = "Documentation prose about key categories, historical AGENT.md commit"
+commits = ["c8ce3acd0b5d1163e0db48f2474b6b485553ae46e4764550208fd265f09ac7e8"]

@@ -1,0 +1,36 @@
+# Overlay for compose.performance.yml. Both databases and the network are
+# disposable; the project files below are mounted read-only for the archive.
+services:
+  backup-restore-db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: restore_admin
+      POSTGRES_PASSWORD: restore-only
+      POSTGRES_DB: postgres
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U restore_admin -d postgres"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    volumes:
+      - backup_restore_data:/var/lib/postgresql
+  runner:
+    environment:
+      BACKUP_TEST_RESTORE_URL: postgresql://restore_admin:restore-only@backup-restore-db:5432/postgres
+    depends_on:
+      backup-restore-db:
+        condition: service_healthy
+    volumes:
+      - ../../infrastructure/postgres:/run/backup-deployment/postgres:ro
+      - ../../docs:/run/backup-deployment/docs:ro
+      - ../../docker-compose.yml:/run/backup-deployment/docker-compose.yml:ro
+      - ../../README.md:/run/backup-deployment/README.md:ro
+      - backup_test_archives:/app/backups
+      - backup_test_logs:/app/logs
+    tmpfs:
+      - /run/backup-tmp:rw,noexec,nosuid,nodev,uid=1000,gid=1000,mode=0700
+
+volumes:
+  backup_restore_data:
+  backup_test_archives:
+  backup_test_logs:

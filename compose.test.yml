@@ -1,0 +1,87 @@
+# Test-only overlay for an isolated run of the root docker-compose.yml.
+# Never use it with the real .env, live volumes or the live networks:
+#
+#   python3 scripts/env/test-env.py > /tmp/ttxvpn-test.env
+#   docker compose -p ttxvpn-stage05-test --env-file /tmp/ttxvpn-test.env \
+#     -f docker-compose.yml -f compose.test.yml config --quiet
+#
+# Every fixed container name, image tag, volume, network and published port is
+# overridden. The project name below keeps an invocation *without* `-p` away
+# from the live `ttxvpn` project; always pass an explicit unique `-p` as well.
+name: ttxvpn-stage05-test
+
+services:
+  postgres:
+    container_name: ${COMPOSE_PROJECT_NAME:?}-database
+    image: ${COMPOSE_PROJECT_NAME:?}-database:test
+
+  backend:
+    container_name: ${COMPOSE_PROJECT_NAME:?}-backend
+    image: ${COMPOSE_PROJECT_NAME:?}-backend:test
+    ports: !override
+      - "127.0.0.1::8080"
+
+  scheduler:
+    container_name: ${COMPOSE_PROJECT_NAME:?}-scheduler
+    image: ${COMPOSE_PROJECT_NAME:?}-scheduler:test
+
+  redis:
+    container_name: ${COMPOSE_PROJECT_NAME:?}-redis
+
+  pgbackrest:
+    container_name: ${COMPOSE_PROJECT_NAME:?}-pgbackrest
+    image: ${COMPOSE_PROJECT_NAME:?}-pgbackrest:test
+
+  frontend:
+    container_name: ${COMPOSE_PROJECT_NAME:?}-frontend
+    image: ${COMPOSE_PROJECT_NAME:?}-frontend:test
+    ports: !override
+      - "127.0.0.1::3000"
+
+  bot:
+    container_name: ${COMPOSE_PROJECT_NAME:?}-bot
+    image: ${COMPOSE_PROJECT_NAME:?}-bot:test
+    # Keep Telegram traffic inside the test host: no real Bot API request is
+    # made. The bot exits on the failed getMe and is restarted by its restart
+    # policy; this is expected in the isolated stand.
+    extra_hosts:
+      - "api.telegram.org:127.0.0.1"
+
+  telegram-bot-api:
+    container_name: ${COMPOSE_PROJECT_NAME:?}-telegram-bot-api
+
+volumes:
+  backup_data:
+    name: ${COMPOSE_PROJECT_NAME:?}-backup_data
+    external: false
+  log_data:
+    name: ${COMPOSE_PROJECT_NAME:?}-log_data
+    external: false
+  postgres_data_pg18:
+    name: ${COMPOSE_PROJECT_NAME:?}-postgres_data_pg18
+    external: false
+  postgres_socket:
+    name: ${COMPOSE_PROJECT_NAME:?}-postgres_socket
+    external: false
+  pitr_config:
+    name: ${COMPOSE_PROJECT_NAME:?}-pitr_config
+    external: false
+  bot_state:
+    name: ${COMPOSE_PROJECT_NAME:?}-bot_state
+    external: false
+  telegram_bot_api_data:
+    name: ${COMPOSE_PROJECT_NAME:?}-telegram_bot_api_data
+
+networks:
+  # Both runtime networks are internal: test containers resolve each other
+  # and PostgreSQL by service name but have no route to the internet or to the
+  # live ttxvpn-network/ttxvpn-frontend_cabinet. Image builds still use the
+  # host's build network; only the running containers are isolated.
+  ttxvpn-network:
+    name: ${COMPOSE_PROJECT_NAME:?}-network
+    external: false
+    internal: true
+  cabinet:
+    name: ${COMPOSE_PROJECT_NAME:?}-cabinet
+    external: false
+    internal: true

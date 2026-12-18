@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "note": "Stage 09C (2026-12-18) updated dependencies and trusted base layers and re-ran Trivy 0.77.0 (DB updated 2026-12-18T07:06:25Z) on all five final images: 0 CRITICAL/HIGH fixed findings. No accepted exceptions remain; any new tuple blocks publication. Unfixed HIGH/CRITICAL base-image findings are tracked in docs/ci-cd.md.",
+  "entries": []
+}

@@ -1,10 +1,54 @@
-**/.env
-**/.env.*
-!**/.env.example
-**/*.pem
-**/.DS_Store
-**/__pycache__/
-**/node_modules/
-**/.next/
-ttxvpn-backend-main/backup/
-ttxvpn-backend-main/logs/
+# Environment files: real values are local only, the template stays tracked
+.env
+.env.*
+!.env.example
+
+# Local coordination contracts and temporary execution plans
+*_SYNC.md
+goal-plan.md
+
+# Protected local DEV deployment state, logs and rollback backup directory
+/.deploy/
+
+# Backups, logs, bot state and security audit artifacts (root-level runtime output)
+/backup/
+/backups/
+/logs/
+/state/
+*.log
+/security-audit/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+htmlcov/
+.coverage
+
+# Node.js / Next.js
+node_modules/
+.next/
+out/
+build/
+dist/
+*.tsbuildinfo
+next-env.d.ts
+
+# Editor and OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+.claude/
+
+*.dump
+*.env
+*.pem
+*.key

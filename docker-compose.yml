@@ -1,0 +1,394 @@
+name: ttxvpn
+
+x-backend-database-url: &backend-database-url "postgresql+asyncpg://${POSTGRES_USER:?set POSTGRES_USER in .env}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:${POSTGRES_PORT:-5432}/${POSTGRES_DB:?set POSTGRES_DB in .env}"
+
+x-backend-common-environment: &backend-common-environment
+  DATABASE_URL: *backend-database-url
+  INTERNAL_API_KEY: ${INTERNAL_API_KEY:?set INTERNAL_API_KEY in .env}
+  JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+  OWNER_ID: ${OWNER_ID:?set OWNER_ID in .env}
+  BOT_TOKEN: ${BOT_TOKEN:?set BOT_TOKEN in .env}
+  APP_ENCRYPTION_KEY_AUTH: ${APP_ENCRYPTION_KEY_AUTH:?set APP_ENCRYPTION_KEY_AUTH in .env}
+  APP_ENCRYPTION_KEY_TELEGRAM: ${APP_ENCRYPTION_KEY_TELEGRAM:?set APP_ENCRYPTION_KEY_TELEGRAM in .env}
+  APP_ENCRYPTION_KEY_PAYMENTS: ${APP_ENCRYPTION_KEY_PAYMENTS:?set APP_ENCRYPTION_KEY_PAYMENTS in .env}
+  APP_ENCRYPTION_KEY_STORAGE: ${APP_ENCRYPTION_KEY_STORAGE:?set APP_ENCRYPTION_KEY_STORAGE in .env}
+  APP_ENCRYPTION_KEY_INTEGRATIONS: ${APP_ENCRYPTION_KEY_INTEGRATIONS:?set APP_ENCRYPTION_KEY_INTEGRATIONS in .env}
+  APP_ENCRYPTION_KEY_SESSION: ${APP_ENCRYPTION_KEY_SESSION:?set APP_ENCRYPTION_KEY_SESSION in .env}
+  ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?set ALLOWED_ORIGINS in .env}
+  OAUTH_REDIRECT_BASE_URL: ${OAUTH_REDIRECT_BASE_URL:-}
+  TECH_BOT_API_URL: ${TECH_BOT_API_URL:-}
+  TELEGRAM_API_ID: ${TELEGRAM_API_ID:-}
+  TELEGRAM_API_HASH: ${TELEGRAM_API_HASH:-}
+  CLOUDFLARE_PROXY_ENABLED: ${CLOUDFLARE_PROXY_ENABLED:-false}
+  TRUSTED_PROXY_NETWORKS: ${TRUSTED_PROXY_NETWORKS:-127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,::1/128,fc00::/7}
+  REDIS_ENABLED: ${REDIS_ENABLED:-false}
+  REDIS_URL: ${REDIS_URL:-}
+  DB_POOL_SIZE: ${DB_POOL_SIZE:-10}
+  DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-30}
+  DB_POOL_TIMEOUT_SECONDS: ${DB_POOL_TIMEOUT_SECONDS:-60}
+  DB_POOL_RECYCLE_SECONDS: ${DB_POOL_RECYCLE_SECONDS:-600}
+  WORKER_LOCK_POOL_SIZE: ${WORKER_LOCK_POOL_SIZE:-8}
+  PITR_ENABLED: ${PITR_ENABLED:-false}
+  REMNAWAVE_HEALTH_CHECK_INTERVAL: ${REMNAWAVE_HEALTH_CHECK_INTERVAL:-60}
+  REMNAWAVE_CONNECT_TIMEOUT_SECONDS: ${REMNAWAVE_CONNECT_TIMEOUT_SECONDS:-2.0}
+  REMNAWAVE_READ_TIMEOUT_SECONDS: ${REMNAWAVE_READ_TIMEOUT_SECONDS:-8.0}
+  REMNAWAVE_WRITE_TIMEOUT_SECONDS: ${REMNAWAVE_WRITE_TIMEOUT_SECONDS:-5.0}
+  REMNAWAVE_POOL_TIMEOUT_SECONDS: ${REMNAWAVE_POOL_TIMEOUT_SECONDS:-2.0}
+  REMNAWAVE_MAX_RETRIES: ${REMNAWAVE_MAX_RETRIES:-2}
+  REMNAWAVE_RETRY_BASE_DELAY_SECONDS: ${REMNAWAVE_RETRY_BASE_DELAY_SECONDS:-0.25}
+  REMNAWAVE_RETRY_MAX_DELAY_SECONDS: ${REMNAWAVE_RETRY_MAX_DELAY_SECONDS:-5.0}
+  REMNAWAVE_DEVICES_CACHE_TTL_SECONDS: ${REMNAWAVE_DEVICES_CACHE_TTL_SECONDS:-10}
+  REMNAWAVE_DEVICES_STALE_TTL_SECONDS: ${REMNAWAVE_DEVICES_STALE_TTL_SECONDS:-300}
+  REMNAWAVE_DEVICES_CACHE_MAX_ENTRIES: ${REMNAWAVE_DEVICES_CACHE_MAX_ENTRIES:-2048}
+  ABUSE_CHECK_ENABLED: ${ABUSE_CHECK_ENABLED:-true}
+  ABUSE_IP_WINDOW_MINUTES: ${ABUSE_IP_WINDOW_MINUTES:-90}
+  ABUSE_REFRESH_IP_CACHE: ${ABUSE_REFRESH_IP_CACHE:-true}
+  BOT_HEARTBEAT_INTERVAL_SECONDS: ${BOT_HEARTBEAT_INTERVAL_SECONDS:-30}
+  NOTIFY_TIMEZONE: ${NOTIFY_TIMEZONE:-Europe/Moscow}
+  LOG_DIR: /app/logs
+  LOG_BACKUP_DIR: /app/logs/archive
+  LOG_ROTATION_ENABLED: "true"
+  LOG_INFO_FILE: ${LOG_INFO_FILE:-info.log}
+  LOG_WARNING_FILE: ${LOG_WARNING_FILE:-warning.log}
+  LOG_ERROR_FILE: ${LOG_ERROR_FILE:-error.log}
+  LOG_PAYMENT_FILE: ${LOG_PAYMENT_FILE:-payment.log}
+  LOG_FRONTEND_FILE: ${LOG_FRONTEND_FILE:-frontend.log}
+  LOG_BOT_FILE: ${LOG_BOT_FILE:-bot.log}
+
+services:
+  postgres:
+    build:
+      context: ./infrastructure/postgres
+    image: ttxvpn/ttxvpn-database:18
+    container_name: ttxvpn-database
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      PITR_ENABLED: ${PITR_ENABLED:-false}
+      PITR_CIPHER_PASS: ${PITR_CIPHER_PASS:-}
+      PITR_S3_DIR: ${PITR_S3_DIR:-ttxvpn-pitr}
+      PITR_RETENTION_DAYS: ${PITR_RETENTION_DAYS:-1}
+      PITR_ARCHIVE_TIMEOUT_SECONDS: ${PITR_ARCHIVE_TIMEOUT_SECONDS:-60}
+      PITR_QUEUE_MAX_GB: ${PITR_QUEUE_MAX_GB:-100}
+      PITR_BACKUP_TIME: ${PITR_BACKUP_TIME:-02:00}
+      PITR_CONFIG_FILE: /var/run/pitr/pitr.env
+    entrypoint: ["pitr-entrypoint.sh"]
+    command:
+      - postgres
+      - -c
+      - max_connections=${POSTGRES_MAX_CONNECTIONS:-300}
+      - -c
+      - shared_buffers=${POSTGRES_SHARED_BUFFERS:-1GB}
+      - -c
+      - effective_cache_size=${POSTGRES_EFFECTIVE_CACHE_SIZE:-16GB}
+      - -c
+      - work_mem=${POSTGRES_WORK_MEM:-16MB}
+      - -c
+      - maintenance_work_mem=${POSTGRES_MAINTENANCE_WORK_MEM:-256MB}
+      - -c
+      - wal_compression=${POSTGRES_WAL_COMPRESSION:-lz4}
+      - -c
+      - max_wal_size=${POSTGRES_MAX_WAL_SIZE:-4GB}
+      - -c
+      - checkpoint_timeout=${POSTGRES_CHECKPOINT_TIMEOUT_SECONDS:-900}
+    volumes:
+      - postgres_data_pg18:/var/lib/postgresql
+      - postgres_socket:/var/run/postgresql
+      - pitr_config:/var/run/pitr:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:?set POSTGRES_USER in .env} -d ${POSTGRES_DB:?set POSTGRES_DB in .env}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ttxvpn-network
+
+  backend:
+    image: ttxvpn-backend:latest
+    build:
+      context: ./services/backend
+      dockerfile: Dockerfile
+    container_name: ttxvpn-backend
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment:
+      <<: *backend-common-environment
+      BACKEND_WORKERS: ${BACKEND_WORKERS:-1}
+      BACKEND_KEEP_ALIVE_TIMEOUT_SECONDS: ${BACKEND_KEEP_ALIVE_TIMEOUT_SECONDS:-75}
+      SHUTDOWN_DRAIN_SECONDS: ${SHUTDOWN_DRAIN_SECONDS:-10}
+      SHUTDOWN_GRACEFUL_TIMEOUT: ${SHUTDOWN_GRACEFUL_TIMEOUT:-60}
+      RATE_LIMIT_SHARED_IP_USERS: ${RATE_LIMIT_SHARED_IP_USERS:-64}
+      JWT_EXPIRE_HOURS: ${JWT_EXPIRE_HOURS:-168}
+      TELEGRAM_OIDC_STATE_TTL_SECONDS: ${TELEGRAM_OIDC_STATE_TTL_SECONDS:-600}
+      TELEGRAM_LOGIN_CODE_TTL_SECONDS: ${TELEGRAM_LOGIN_CODE_TTL_SECONDS:-600}
+      MIGRATION_UPLOAD_MAX_MB: ${MIGRATION_UPLOAD_MAX_MB:-100}
+      ERROR_REPORT_INTERVAL_MINUTES: ${ERROR_REPORT_INTERVAL_MINUTES:-5}
+      TICKET_IMAGE_MAX_MB: ${TICKET_IMAGE_MAX_MB:-10}
+      BROADCAST_GIF_MAX_MB: ${BROADCAST_GIF_MAX_MB:-15}
+      BROADCAST_VIDEO_MAX_MB: ${BROADCAST_VIDEO_MAX_MB:-50}
+      PITR_CONFIG_API_KEY: ${PITR_CONFIG_API_KEY:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-53080}:8080"
+    volumes:
+      - backup_data:/app/backups
+      - log_data:/app/logs
+      - type: bind
+        source: ./README.md
+        target: /run/backend-installation-probe
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      - ttxvpn-network
+
+  scheduler:
+    image: ttxvpn-scheduler:latest
+    build:
+      context: ./services/backend
+      dockerfile: Dockerfile
+    container_name: ttxvpn-scheduler
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment:
+      <<: *backend-common-environment
+      STATS_SYNC_INTERVAL_MINUTES: ${STATS_SYNC_INTERVAL_MINUTES:-240}
+      REMNAWAVE_NODE_SYNC_ENABLED: ${REMNAWAVE_NODE_SYNC_ENABLED:-true}
+      REMNAWAVE_NODE_SYNC_INTERVAL_SECONDS: ${REMNAWAVE_NODE_SYNC_INTERVAL_SECONDS:-3600}
+      REMNAWAVE_SESSION_SYNC_ENABLED: ${REMNAWAVE_SESSION_SYNC_ENABLED:-false}
+      REMNAWAVE_IP_JOB_POLL_TIMEOUT_SECONDS: ${REMNAWAVE_IP_JOB_POLL_TIMEOUT_SECONDS:-60}
+      REMNAWAVE_SESSION_SYNC_CONCURRENCY: ${REMNAWAVE_SESSION_SYNC_CONCURRENCY:-4}
+      PLAN_SYNC_INTERVAL_SECONDS: ${PLAN_SYNC_INTERVAL_SECONDS:-60}
+      PLAN_SYNC_BATCH_SIZE: ${PLAN_SYNC_BATCH_SIZE:-100}
+      PLAN_SYNC_MAX_ATTEMPTS: ${PLAN_SYNC_MAX_ATTEMPTS:-3}
+      PLAN_SYNC_RETRY_DELAY_SECONDS: ${PLAN_SYNC_RETRY_DELAY_SECONDS:-60}
+      REMNAWAVE_PROFILE_CLEANUP_INTERVAL_SECONDS: ${REMNAWAVE_PROFILE_CLEANUP_INTERVAL_SECONDS:-30}
+      REMNAWAVE_PROFILE_CLEANUP_BATCH_SIZE: ${REMNAWAVE_PROFILE_CLEANUP_BATCH_SIZE:-20}
+      REMNAWAVE_PROFILE_CLEANUP_MAX_ATTEMPTS: ${REMNAWAVE_PROFILE_CLEANUP_MAX_ATTEMPTS:-6}
+      REMNAWAVE_PROFILE_CLEANUP_RETRY_BASE_SECONDS: ${REMNAWAVE_PROFILE_CLEANUP_RETRY_BASE_SECONDS:-60}
+      REMNAWAVE_PROFILE_CLEANUP_RETRY_MAX_SECONDS: ${REMNAWAVE_PROFILE_CLEANUP_RETRY_MAX_SECONDS:-3600}
+      AUTOPAY_CHECK_INTERVAL_MINUTES: ${AUTOPAY_CHECK_INTERVAL_MINUTES:-15}
+      BOT_BLOCKED_CHECK_ENABLED: ${BOT_BLOCKED_CHECK_ENABLED:-true}
+      BOT_BLOCKED_CHECK_TIME: ${BOT_BLOCKED_CHECK_TIME:-06:00}
+      BOT_BLOCKED_CHECK_BATCH_SIZE: ${BOT_BLOCKED_CHECK_BATCH_SIZE:-25}
+      BOT_BLOCKED_CHECK_BATCH_DELAY_SECONDS: ${BOT_BLOCKED_CHECK_BATCH_DELAY_SECONDS:-1.0}
+      EXCHANGE_RATE_SYNC_ENABLED: ${EXCHANGE_RATE_SYNC_ENABLED:-true}
+      EXCHANGE_RATE_SYNC_TIME: ${EXCHANGE_RATE_SYNC_TIME:-23:00}
+      ARCHIVED_PLAN_DOWNGRADE_CHECK_ENABLED: ${ARCHIVED_PLAN_DOWNGRADE_CHECK_ENABLED:-true}
+      ARCHIVED_PLAN_DOWNGRADE_CHECK_TIME: ${ARCHIVED_PLAN_DOWNGRADE_CHECK_TIME:-05:00}
+      LOG_ROTATION_KEEP_DAYS: ${LOG_ROTATION_KEEP_DAYS:-7}
+      LOG_ROTATION_COMPRESS: ${LOG_ROTATION_COMPRESS:-true}
+      LOG_ROTATION_SEND_TELEGRAM: ${LOG_ROTATION_SEND_TELEGRAM:-false}
+      LOG_ROTATION_CHAT_ID: ${LOG_ROTATION_CHAT_ID:-}
+      PITR_ARCHIVE_TIMEOUT_SECONDS: ${PITR_ARCHIVE_TIMEOUT_SECONDS:-60}
+      DATABASE_BACKUP_ENABLED: ${DATABASE_BACKUP_ENABLED:-false}
+      DATABASE_BACKUP_KEEP_DAYS: ${DATABASE_BACKUP_KEEP_DAYS:-7}
+      DATABASE_BACKUP_COMPRESS: ${DATABASE_BACKUP_COMPRESS:-true}
+      DATABASE_BACKUP_SEND_TELEGRAM: ${DATABASE_BACKUP_SEND_TELEGRAM:-false}
+      DATABASE_BACKUP_CHAT_ID: ${DATABASE_BACKUP_CHAT_ID:-}
+      DATABASE_BACKUP_DIR: ${DATABASE_BACKUP_DIR:-backup/database}
+    command: ["sh", "/app/scripts/start-scheduler.sh"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      backend:
+        condition: service_started
+    volumes:
+      - backup_data:/app/backups
+      - log_data:/app/logs
+      - type: bind
+        source: ./infrastructure/postgres
+        target: /run/backup-deployment/postgres
+        read_only: true
+      - type: bind
+        source: ./docs
+        target: /run/backup-deployment/docs
+        read_only: true
+      - type: bind
+        source: ./docker-compose.yml
+        target: /run/backup-deployment/docker-compose.yml
+        read_only: true
+      - type: bind
+        source: ./README.md
+        target: /run/backup-deployment/README.md
+        read_only: true
+    tmpfs:
+      - /run/backup-tmp:rw,noexec,nosuid,nodev,uid=1000,gid=1000,mode=0700
+    networks:
+      - ttxvpn-network
+
+  redis:
+    image: valkey/valkey:9-alpine
+    container_name: ttxvpn-redis
+    restart: unless-stopped
+    init: true
+    command:
+      - sh
+      - -c
+      - |
+        if [ -n "$${REDIS_PASSWORD:-}" ]; then
+          exec valkey-server --requirepass "$$REDIS_PASSWORD" \
+            --save "" --appendonly no \
+            --maxmemory 512mb --maxmemory-policy volatile-lfu
+        else
+          exec valkey-server --save "" --appendonly no \
+            --maxmemory 512mb --maxmemory-policy volatile-lfu
+        fi
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          if [ -n "$${REDIS_PASSWORD:-}" ]; then
+            valkey-cli --no-auth-warning -a "$$REDIS_PASSWORD" ping | grep -q PONG;
+          else
+            valkey-cli ping | grep -q PONG;
+          fi
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ttxvpn-network
+
+  pgbackrest:
+    build:
+      context: ./infrastructure/postgres
+    image: ttxvpn/ttxvpn-pgbackrest:18
+    container_name: ttxvpn-pgbackrest
+    restart: unless-stopped
+    init: true
+    user: "70:70"
+    entrypoint: ["pitr-scheduler.sh"]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      PITR_ENABLED: ${PITR_ENABLED:-false}
+      PITR_CIPHER_PASS: ${PITR_CIPHER_PASS:-}
+      PITR_S3_DIR: ${PITR_S3_DIR:-ttxvpn-pitr}
+      PITR_RETENTION_DAYS: ${PITR_RETENTION_DAYS:-1}
+      PITR_ARCHIVE_TIMEOUT_SECONDS: ${PITR_ARCHIVE_TIMEOUT_SECONDS:-60}
+      PITR_QUEUE_MAX_GB: ${PITR_QUEUE_MAX_GB:-100}
+      PITR_BACKUP_TIME: ${PITR_BACKUP_TIME:-02:00}
+      BACKEND_URL: http://backend:8080
+      PITR_CONFIG_API_KEY: ${PITR_CONFIG_API_KEY:-}
+      PITR_CONFIG_FILE: /var/run/pitr/pitr.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      backend:
+        condition: service_started
+    volumes:
+      - postgres_data_pg18:/var/lib/postgresql:ro
+      - postgres_socket:/var/run/postgresql
+      - pitr_config:/var/run/pitr
+    networks:
+      - ttxvpn-network
+
+  frontend:
+    image: ttxvpn-frontend
+    build:
+      context: ./services/frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:?NEXT_PUBLIC_SITE_URL is required in .env}
+        NEXT_PUBLIC_BOT_USERNAME: ${NEXT_PUBLIC_BOT_USERNAME:-}
+        NEXT_TELEMETRY_DISABLED: ${NEXT_TELEMETRY_DISABLED:-1}
+        DISABLE_CSP: ${DISABLE_CSP:-false}
+    container_name: ttxvpn-frontend
+    restart: unless-stopped
+    environment:
+      FRONTEND_PORT: ${FRONTEND_PORT:-53090}
+      NEXT_TELEMETRY_DISABLED: ${NEXT_TELEMETRY_DISABLED:-1}
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:?NEXT_PUBLIC_SITE_URL is required in .env}
+      DISABLE_CSP: ${DISABLE_CSP:-false}
+      NEXT_PUBLIC_BOT_USERNAME: ${NEXT_PUBLIC_BOT_USERNAME:-}
+      BACKEND_INTERNAL_URL: ${BACKEND_INTERNAL_URL:-http://backend:8080}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      SUPPORT_MULTI_IMAGE_ENABLED: ${SUPPORT_MULTI_IMAGE_ENABLED:-false}
+    # musl retries a lost DNS query after timeout/attempts: 0.5 s instead of
+    # the default 2.5 s (5 s / 2).
+    dns_opt:
+      - "timeout:5"
+      - "attempts:10"
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-53090}:3000"
+    networks:
+      - cabinet
+      - ttxvpn-network
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3000/api/health/ready', (r) => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  bot:
+    build:
+      context: ./services/bot
+      dockerfile: Dockerfile
+      target: runtime
+    image: ttxvpn-bot
+    # One container per bot token; do not scale this service.
+    container_name: ttxvpn-bot
+    restart: unless-stopped
+    environment:
+      BOT_TOKEN: ${BOT_TOKEN:?set BOT_TOKEN in .env}
+      BOT_USERNAME: ${BOT_USERNAME:?set BOT_USERNAME in .env}
+      BACKEND_URL: ${BACKEND_URL:-http://backend:8080}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?set INTERNAL_API_KEY in .env}
+    volumes:
+      - bot_state:/app/state
+    networks:
+      - ttxvpn-network
+
+  telegram-bot-api:
+    image: aiogram/telegram-bot-api:10.3
+    container_name: ttxvpn-telegram-bot-api
+    profiles: ["local-bot-api"]
+    restart: unless-stopped
+    environment:
+      TELEGRAM_API_ID: ${TELEGRAM_API_ID:-}
+      TELEGRAM_API_HASH: ${TELEGRAM_API_HASH:-}
+      TELEGRAM_LOCAL: "1"
+    volumes:
+      - telegram_bot_api_data:/var/lib/telegram-bot-api
+    networks:
+      - ttxvpn-network
+
+volumes:
+  # Existing deployment data: external so Compose fails closed instead of
+  # silently creating empty volumes. Fresh installs use the documented bootstrap.
+  backup_data:
+    name: ttxvpn_backup_data
+    external: true
+  log_data:
+    name: ttxvpn_log_data
+    external: true
+  postgres_data_pg18:
+    name: ttxvpn_postgres_data_pg18
+    external: true
+  postgres_socket:
+    name: ttxvpn_postgres_socket
+    external: true
+  pitr_config:
+    name: ttxvpn_pitr_config
+    external: true
+  bot_state:
+    name: ttxvpn_bot_state
+    external: true
+  telegram_bot_api_data:
+    name: ttxvpn_telegram_bot_api_data
+
+networks:
+  ttxvpn-network:
+    name: ttxvpn-network
+    external: true
+  cabinet:
+    name: ${PRISMA_CABINET_NETWORK:-ttxvpn-frontend-main_cabinet}
+    external: true

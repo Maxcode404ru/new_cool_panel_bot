@@ -1,0 +1,11 @@
+.env
+.env.*
+**/.env
+**/.env.*
+*_SYNC.md
+/goal-plan.md
+backup/
+logs/
+__pycache__/
+*.pyc
+.pytest_cache/

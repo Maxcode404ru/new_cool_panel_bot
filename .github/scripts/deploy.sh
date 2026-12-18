@@ -1,85 +1,100 @@
 #!/usr/bin/env bash
+# Existing Prisma installation only. Infrastructure remains under separate control.
 set -euo pipefail
 umask 077
-
 base=/opt/prisma
-release=${1:?release directory required}
-target=${2:?environment required}
-[[ "$release" =~ ^/opt/prisma/releases/[0-9a-f]{40}\.[[:alnum:]]{8}$ ]]
-bash "$release/.github/scripts/bootstrap.sh" </dev/null
+release=${1:?}
+target=${2:?}
+[[ $release =~ ^/opt/prisma/releases/[0-9a-f]{40}\.[[:alnum:]]{8}$ ]] || exit 1
+[[ $target == production || $target == dev ]] || exit 1
+cd "$release"
 exec 9>"$base/deploy.lock"
 flock -n 9
-
-if [[ ! -f "$base/shared/managed-by-ci" ]]; then
-  containers=$(docker ps -a --format '{{.Names}}')
-  if grep -Ex 'ttxvpn-(backend|scheduler|database|redis|pgbackrest|frontend|bot)' <<< "$containers" >/dev/null; then
-    echo "Existing Prisma installation must be adopted before the first CI deploy." >&2
-    exit 1
-  fi
-fi
-if [[ ! -e "$base/shared" ]]; then
-  bash "$release/.github/scripts/bootstrap-config.sh" "$release" "$target" "${3:-}" "${4:-}" "${5:-}"
-fi
-[[ "$(cat "$base/shared/environment")" == "$target" ]] || { echo "Server environment does not match $target." >&2; exit 1; }
-
-# Keep normal project/volume names regardless of the versioned release directory.
-backend=(docker compose -p ttxvpn --project-directory "$release/ttxvpn-backend-main")
-frontend=(docker compose -p ttxvpn-frontend-main --project-directory "$release/ttxvpn-frontend-main")
-bot=(docker compose -p ttxvpn-bot-main --project-directory "$release/ttxvpn-bot-main")
-
-for component in backend frontend bot; do
-  config="$base/shared/$component.env"
-  [[ -s "$config" ]] || { echo "Missing server configuration: $config" >&2; exit 1; }
-  test ! -e "$release/ttxvpn-$component-main/.env"
-  ln -s "$config" "$release/ttxvpn-$component-main/.env"
+shared=$base/shared
+[[ $(cat "$shared/environment") == "$target" && -f $shared/managed-by-ci ]] || exit 1
+[[ -s $shared/monorepo.env && -f $shared/monorepo-ready ]] || {
+  echo "Complete the one-time Prisma cutover checklist first" >&2
+  exit 1
+}
+ln -s "$shared/monorepo.env" .env
+dc() { docker compose -p ttxvpn "$@"; }
+sql() { docker exec -i ttxvpn-database sh -ec 'exec psql -XAtq -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'; }
+dc config -q
+docker volume inspect ttxvpn_postgres_data_pg18 ttxvpn_postgres_socket ttxvpn_pitr_config ttxvpn_backup_data ttxvpn_log_data ttxvpn_bot_state >/dev/null
+docker network inspect ttxvpn-network "$(dc config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["networks"]["cabinet"]["name"])')" >/dev/null
+[[ $(dc ps -q postgres) == "$(docker inspect -f '{{.Id}}' ttxvpn-database)" ]] || exit 1
+[[ $(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql"}}{{.Name}}{{end}}{{end}}' ttxvpn-database) == ttxvpn_postgres_data_pg18 ]] || exit 1
+for name in backend scheduler bot frontend; do
+  [[ $(docker inspect -f '{{.State.Running}}' "ttxvpn-$name") == true ]] || exit 1
 done
-for folder in backup logs; do
-  test -d "$base/shared/$folder"
-  test ! -e "$release/ttxvpn-backend-main/$folder"
-  ln -s "$base/shared/$folder" "$release/ttxvpn-backend-main/$folder"
-done
-"${backend[@]}" config --quiet
-"${frontend[@]}" config --quiet
-"${bot[@]}" config --quiet
+dc build backend scheduler frontend bot
+# Ensure the new container sees the same cluster and database before stopping writers.
+identity=$(sql <<<"SELECT system_identifier::text || '/' || current_database() FROM pg_control_system()")
+[[ -n $identity ]] || exit 1
+actual=$(dc run --rm --no-deps -T backend python - <<'PYTHON'
+import asyncio
+import os
+from sqlalchemy.ext.asyncio import create_async_engine
 
-touch "$base/shared/managed-by-ci"
-docker network inspect ttxvpn-network >/dev/null 2>&1 || docker network create ttxvpn-network
-"${backend[@]}" build
-"${frontend[@]}" build
-"${bot[@]}" build
+async def identity():
+    engine = create_async_engine(os.environ["DATABASE_URL"])
+    async with engine.connect() as conn:
+        result = await conn.exec_driver_sql(
+            "SELECT system_identifier::text || '/' || current_database() FROM pg_control_system()"
+        )
+        print(result.scalar_one())
+    await engine.dispose()
 
-if [[ -n "$("${backend[@]}" ps -aq postgres)" ]]; then
-  mkdir -p "$base/shared/release-backups"
-  backup=$(mktemp "$base/shared/release-backups/$(basename "$release").XXXXXXXX")
-  if ! "${backend[@]}" exec -T postgres sh -ec 'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' > "$backup" ||
-     ! "${backend[@]}" exec -T postgres pg_restore --list < "$backup" >/dev/null; then
-    rm -f "$backup"
-    exit 1
-  fi
+asyncio.run(identity())
+PYTHON
+)
+[[ $identity == "$actual" ]] || exit 1
+revision=$(sql <<<"SELECT version_num FROM alembic_version")
+[[ $revision =~ ^[0-9]+$ ]] || exit 1
+if [[ $revision == 103 ]]; then
+  [[ $(sql <<<"SELECT to_regclass('admin_bot_runtime_settings') IS NULL AND EXISTS (SELECT FROM information_schema.columns WHERE table_name='project_branding' AND column_name='name' AND column_default LIKE '%Prisma VPN%')") == t ]] || exit 1
 fi
-
-"${backend[@]}" up -d --no-build --wait --wait-timeout 120 postgres redis
-"${backend[@]}" up -d --no-build --no-deps backend
+[[ $(sql <<<"SELECT count(*) FROM autopay_attempts WHERE status IN ('charging','charged_pending_provision','autopay_reconciliation_required')") == 0 || $revision -ge 124 ]] || exit 1
+mkdir -p "$shared/release-backups"
+backup=$(mktemp -d "$shared/release-backups/$(basename "$release").XXXXXXXX")
+for name in backend scheduler bot frontend; do
+  docker inspect -f '{{.Image}}' "ttxvpn-$name" > "$backup/$name.id"
+done
+echo "Recovery directory: $backup"
+trap 'echo "Release interrupted. Check database revision and recovery directory before restarting writers." >&2' ERR
+docker stop -t 90 ttxvpn-bot ttxvpn-scheduler ttxvpn-frontend ttxvpn-backend
+docker exec ttxvpn-database sh -ec 'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' > "$backup/db.dump"
+docker exec -i ttxvpn-database pg_restore -f /dev/null < "$backup/db.dump"
+if [[ $revision == 103 ]]; then
+  dc run --rm --no-deps -T backend python - < scripts/migrations/prisma103.py
+else
+  dc run --rm --no-deps -T backend alembic upgrade head
+fi
+dc run --rm --no-deps -T backend python -m scripts.preflight
+for name in frontend bot; do
+  if [[ $(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "ttxvpn-$name") != ttxvpn ]]; then
+    docker rename "ttxvpn-$name" "ttxvpn-$name-$(basename "$release")"
+  fi
+done
+dc up -d --no-deps --no-build backend
 ready=false
 for attempt in {1..60}; do
-  if "${backend[@]}" exec -T backend python -c 'from urllib.request import urlopen; urlopen("http://127.0.0.1:8080/api/health/ready", timeout=2).close()' >/dev/null 2>&1; then
+  if dc exec -T backend python -c 'from urllib.request import urlopen; urlopen("http://127.0.0.1:8080/api/health/ready",timeout=2).close()' >/dev/null 2>&1; then
     ready=true
     break
   fi
   sleep 2
 done
-[[ "$ready" == true ]]
-"${backend[@]}" up -d --no-build --no-deps --wait --wait-timeout 120 scheduler pgbackrest
-"${frontend[@]}" up -d --no-build --wait --wait-timeout 120 frontend
-"${bot[@]}" up -d --no-build --force-recreate --wait --wait-timeout 90 bot
-polling=false
+[[ $ready == true ]] || exit 1
+dc up -d --no-deps --no-build --wait --wait-timeout 120 frontend scheduler bot
 for attempt in {1..30}; do
-  if "${bot[@]}" logs --no-color --since 2m bot | grep -F 'Run polling for bot' >/dev/null; then
-    polling=true
-    break
+  if dc logs --no-color --since 2m bot | grep -F 'Run polling for bot' >/dev/null; then
+    ln -s "$release" "$base/.current.$(basename "$release")"
+    mv -Tf "$base/.current.$(basename "$release")" "$base/current"
+    trap - ERR
+    exit 0
   fi
   sleep 2
 done
-[[ "$polling" == true ]]
-ln -s "$release" "$base/.current.$(basename "$release")"
-mv -Tf "$base/.current.$(basename "$release")" "$base/current"
+echo "Polling was not confirmed" >&2
+exit 1

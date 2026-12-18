@@ -14,8 +14,8 @@ case "${TARGET:?}" in
   *) exit 2 ;;
 esac
 
-[[ "$GITHUB_REF" == "refs/heads/$branch" && "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
-[[ "$host" =~ ^[a-zA-Z0-9.-]+$ && "$user" =~ ^[a-z_][a-z0-9_-]*$ ]]
+[[ "$GITHUB_REF" == "refs/heads/$branch" && "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
+[[ "$host" =~ ^[a-zA-Z0-9.-]+$ && "$user" =~ ^[a-z_][a-z0-9_-]*$ ]] || exit 1
 if [[ "$TARGET" == production && "$host" == 45.15.127.111 ]]; then
   echo "Production must use a separate host." >&2
   exit 1
@@ -32,9 +32,7 @@ ssh_args=(-p "$port" -i "$tmp/key" -o IdentitiesOnly=yes -o StrictHostKeyCheckin
 remote="$user@$host"
 
 release=$(ssh "${ssh_args[@]}" "$remote" "mkdir -p /opt/prisma/releases && mktemp -d /opt/prisma/releases/$GITHUB_SHA.XXXXXXXX")
-[[ "$release" =~ ^/opt/prisma/releases/[0-9a-f]{40}\.[[:alnum:]]{8}$ ]]
-git archive "$GITHUB_SHA" .github/scripts ttxvpn-backend-main ttxvpn-bot-main ttxvpn-frontend-main |
+[[ "$release" =~ ^/opt/prisma/releases/[0-9a-f]{40}\.[[:alnum:]]{8}$ ]] || exit 1
+git archive "$GITHUB_SHA" .github/scripts services infrastructure scripts .env.example docker-compose.yml VERSION |
   ssh "${ssh_args[@]}" "$remote" "tar -x -C '$release'"
-printf -v bootstrap_args '%q ' "${SITE_DOMAIN:-}" "${BOT_USERNAME:-}" "${OWNER_ID:-}"
-printf '%s\n' "${APP_BOT_TOKEN:-}" |
-  ssh "${ssh_args[@]}" "$remote" "bash '$release/.github/scripts/deploy.sh' '$release' '$TARGET' $bootstrap_args"
+ssh "${ssh_args[@]}" "$remote" "bash '$release/.github/scripts/deploy.sh' '$release' '$TARGET'"
