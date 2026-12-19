@@ -9,11 +9,19 @@ sql() { docker exec -i ttxvpn-database sh -ec 'exec psql -XAtq -v ON_ERROR_STOP=
 sql <<'SQL'
 BEGIN READ ONLY;
 SET LOCAL statement_timeout='5s';
-SELECT 'legacy campaign field',count(*),count(*) filter(where a.user_id is null),count(*) filter(where exists(select from payments p where p.user_id=u.id and p.status='completed')) from users u join campaigns c on c.id=u.campaign_id left join campaign_attributions a on a.user_id=u.id where lower(c.label)='bazashop';
-select 'bonus',bonus_snapshot,count(*) from campaign_attributions a join campaigns c on a.campaign_id=c.id where lower(c.label)='bazashop' group by 2;
-select 'unassigned',u.created_at::date,u.registration_method,u.campaign_id is not null,u.referred_by_id is not null,u.trial_used,exists(select from campaign_rewards r where r.user_id=u.id),p.provider,p.payment_type,p.status,count(distinct u.id),sum(p.amount),min(p.created_at)::date,max(p.created_at)::date from users u join payments p on p.user_id=u.id left join campaign_attributions a on a.user_id=u.id where a.user_id is null and u.created_at>=(select created_at from campaigns where lower(label)='bazashop') and exists(select from payments t where t.user_id=u.id and t.status='completed' and t.payment_type='subscription' and t.amount>0) group by 2,3,4,5,6,7,8,9,10 order by 2;
-select 'referral link to campaign',count(distinct u.id) from users u join users ref on u.referred_by_id=ref.id join campaign_attributions a on a.user_id=ref.id join campaigns c on c.id=a.campaign_id join payments p on p.user_id=u.id where lower(c.label)='bazashop' and p.payment_type='subscription' and p.status='completed';
-select 'campaigns created',count(*) from campaigns;
-select 'attribution drift',count(*) from campaign_attributions a join campaigns c on c.id=a.campaign_id join users u on u.id=a.user_id where lower(c.label)='bazashop' and u.campaign_id is distinct from c.id;
+WITH cohort AS (
+ SELECT u.id, u.campaign_id=c.id as card, a.campaign_id=c.id as original, u.telegram_id=1318654918 as example
+ FROM campaigns c CROSS JOIN users u LEFT JOIN campaign_attributions a ON a.user_id=u.id
+ WHERE lower(c.label)='bazashop' AND u.merged_into_user_id IS NULL AND (u.campaign_id=c.id OR a.campaign_id=c.id)
+), groups AS (
+ SELECT id,example,'card' as source FROM cohort WHERE card UNION ALL
+ SELECT id,example,'report' FROM cohort WHERE original UNION ALL
+ SELECT id,example,'only_card' FROM cohort WHERE card AND original IS NOT TRUE UNION ALL
+ SELECT id,example,'only_report' FROM cohort WHERE original AND card IS NOT TRUE
+), stats AS (
+ SELECT g.*,p.amount,p.payment_type,p.provider,p.provider IN ('heleket','platega','moxin','2328pay','cispay','anore','rollypay','telegram_stars') AS external_provider
+ FROM groups g LEFT JOIN payments p ON p.user_id=g.id AND p.status='completed'
+)
+SELECT source,count(distinct id),count(distinct id) FILTER(WHERE amount>0 AND payment_type='subscription' AND (external_provider OR provider='balance')),sum(amount) FILTER(WHERE external_provider AND payment_type IN ('balance','subscription','gift')),bool_or(example) FROM stats GROUP BY source;
 ROLLBACK;
 SQL
