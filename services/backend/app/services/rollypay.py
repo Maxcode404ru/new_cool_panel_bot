@@ -468,6 +468,9 @@ async def fetch_payment_status(
         f"/payments/{quote(external_id, safe='')}",
         credentials,
     )
+    # Live responses may omit the test flag. Never credit sandbox payments.
+    if result.get("test", False) is not False or result.get("environment") == "sandbox":
+        raise RollyPayError("rollypay_invalid_provider_response", "field=test")
     if _provider_payment_id(result.get("payment_id")) != external_id:
         raise RollyPayError("rollypay_payment_identity_mismatch")
     if result.get("order_id") != expected.order_id:

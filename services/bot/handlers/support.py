@@ -20,7 +20,7 @@ def support_text(t: dict, contact_url: str | None) -> str:
 @router.message(F.text.in_(BTN_SUPPORT))
 async def kb_support(message: Message, state: FSMContext, t: dict) -> None:
     await state.clear()
-    contact_url = api.get_cached_support_url()
+    contact_url = api.get_cached_support_url() or "https://t.me/PrismaVPN_support_bot"
     await message.answer(
         support_text(t, contact_url),
         parse_mode="HTML",
