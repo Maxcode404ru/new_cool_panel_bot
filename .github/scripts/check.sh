@@ -18,7 +18,7 @@ case "${1:?}" in
     ;;
   frontend)
     docker build --target builder --build-arg NEXT_PUBLIC_SITE_URL=https://ci.test.invalid --build-arg NEXT_PUBLIC_BOT_USERNAME=CiTestBot -t prisma-ci-frontend services/frontend
-    docker run --rm --network none prisma-ci-frontend sh -ec 'npm test && npx tsc --noEmit'
+    docker run --rm --network none -v "$PWD/.env.example:/run/monorepo/.env.example:ro" -e TTXVPN_ROOT=/run/monorepo prisma-ci-frontend sh -ec 'npm test && npx tsc --noEmit'
     ;;
   config)
     for file in .github/scripts/*.sh; do bash -n "$file"; done

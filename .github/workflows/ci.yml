@@ -42,7 +42,7 @@ jobs:
           docker pull ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
           docker run --rm --network none -v "$PWD:/repo" \
             ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
-            detect --source /repo --config /repo/.gitleaks.toml --redact --no-banner
+            detect --source /repo --config /repo/.gitleaks.toml --gitleaks-ignore-path /repo/.gitleaksignore --redact --no-banner
       - name: Install audit tools
         run: python -m pip install --disable-pip-version-check pip-audit==2.10.1 pyyaml==6.0.2
       - name: Python dependency audit against the exact documented baseline
