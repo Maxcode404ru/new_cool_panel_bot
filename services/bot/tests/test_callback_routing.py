@@ -3,7 +3,6 @@ import pathlib
 import re
 
 from handlers import menu
-from keyboards import inline as inline_keyboards
 from keyboards.inline import information_keyboard, profile_keyboard
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -56,46 +55,22 @@ def test_legacy_profile_refresh_callback_still_resolves():
     assert "menu:refresh" in _handled_exact()
 
 
-def test_profile_menu_opens_web_cabinet_in_mini_app(monkeypatch):
-    monkeypatch.setattr(
-        inline_keyboards.api, "require_public_origin", lambda: "https://vpn-dev.twentur.net"
-    )
+def test_profile_menu_hides_web_cabinet():
     translations = {
         "btn_subscribe": "Buy subscription",
         "btn_renew": "Renew subscription",
+        "btn_my_connection": "My connection",
         "btn_gift": "Gift a plan",
         "btn_topup": "Top up balance",
         "btn_promo": "Promo code",
-        "btn_web_cabinet": "Open web cabinet",
     }
-
-    button = profile_keyboard(translations).inline_keyboard[-1][0]
-
-    assert button.text == "Open web cabinet"
-    assert button.callback_data is None
-    assert button.web_app is not None
-    assert button.web_app.url == "https://vpn-dev.twentur.net"
-
-
-def test_profile_menu_uses_backend_public_origin(monkeypatch):
-    monkeypatch.setattr(
-        inline_keyboards.api,
-        "require_public_origin",
-        lambda: "https://cabinet.example.com",
-    )
-    translations = {
-        "btn_subscribe": "Buy subscription",
-        "btn_renew": "Renew subscription",
-        "btn_gift": "Gift a plan",
-        "btn_topup": "Top up balance",
-        "btn_promo": "Promo code",
-        "btn_web_cabinet": "Open web cabinet",
-    }
-
-    button = profile_keyboard(translations).inline_keyboard[-1][0]
-
-    assert button.web_app is not None
-    assert button.web_app.url == "https://cabinet.example.com"
+    for active in (False, True):
+        rows = profile_keyboard(translations, has_subscription=active).inline_keyboard
+        assert all(b.web_app is None and b.url is None for row in rows for b in row)
+        assert [b.callback_data for row in rows for b in row] == (
+            (["menu:connection"] if active else [])
+            + ["menu:subscribe", "menu:gift", "menu:topup", "menu:promo"]
+        )
 
 
 def test_information_menu_hides_disabled_sections():
@@ -194,9 +169,8 @@ async def test_legacy_refresh_callback_replaces_menu_and_notifies_removal(monkey
 
     assert len(call.message.edits) == 1
     _, kwargs = call.message.edits[0]
-    button = kwargs["reply_markup"].inline_keyboard[-1][0]
-    assert button.text == translations["btn_web_cabinet"]
-    assert button.web_app is not None
+    rows = kwargs["reply_markup"].inline_keyboard
+    assert all(b.web_app is None and b.url is None for row in rows for b in row)
     assert call.answers == [(translations["toast_refresh_removed"], False)]
 
 

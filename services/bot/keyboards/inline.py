@@ -62,11 +62,6 @@ def profile_keyboard(t: dict, has_subscription: bool = False) -> InlineKeyboardM
         icon_custom_emoji_id=e_icon("promo"),
     ))
     rows.append(second_row)
-    rows.append([InlineKeyboardButton(
-        text=t["btn_web_cabinet"],
-        web_app=WebAppInfo(url=public_web_origin()),
-        icon_custom_emoji_id=e_icon("user"),
-    )])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
