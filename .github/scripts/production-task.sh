@@ -6,19 +6,13 @@ s=/opt/prisma/shared
 exec 9>/opt/prisma/deploy.lock
 flock -n 9
 sql() { docker exec -i ttxvpn-database sh -ec 'exec psql -XAtq -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'; }
-test "$(sql <<<'select version_num from alembic_version')" = 103
-docker exec ttxvpn-backend du -sh /app/backup /app/logs
-docker exec ttxvpn-scheduler du -sh /app/backup /app/logs
+sql <<<'SELECT version_num FROM alembic_version'
 for pair in backup:backup logs:log; do
- src=$(docker inspect -f "{{range .Mounts}}{{if eq .Destination \"/app/${pair%:*}\"}}{{.Source}}{{end}}{{end}}" ttxvpn-backend)
- [[ "$src" -ef "$s/${pair%:*}" ]]
- path=$(docker volume inspect -f '{{.Mountpoint}}' "ttxvpn_${pair#*:}_data")
- diff -qr "$src/" "$path/" >/dev/null
- echo "verified $pair"
+ dest=$(docker volume inspect -f '{{.Mountpoint}}' "ttxvpn_${pair#*:}_data")
+ echo "$dest"
+ du -sh "$dest" "$s/${pair%:*}"
+ find "$dest" -type f |wc -l
+ find "$dest" -type d -maxdepth 2 |head -6
+ diff -qr "$s/${pair%:*}/" "$dest/" |head -8 || true
 done
-test -s "$s/monorepo.env"
-docker compose --env-file "$s/monorepo.env" config -q
-docker compose --env-file "$s/monorepo.env" -p ttxvpn ps -q postgres | grep -q "^$(docker inspect -f '{{.Id}}' ttxvpn-database)$"
-docker exec ttxvpn-bot sh -c 'test ! -e /app/state'
-touch "$s/monorepo-ready"
-echo READY
+docker ps --filter name=ttxvpn --format '{{.Names}} {{.Status}}'
