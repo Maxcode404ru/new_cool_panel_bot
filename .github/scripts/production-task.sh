@@ -6,33 +6,15 @@ s=/opt/prisma/shared
 exec 9>/opt/prisma/deploy.lock
 flock -n 9
 sql() { docker exec -i ttxvpn-database sh -ec 'exec psql -XAtq -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'; }
-cd /opt/prisma/releases/51c8cbc51f9df187957dfbc918261278ef5be739.TrAwKnZm
-test "$(sql <<<'SELECT version_num FROM alembic_version')" = 128
-curl -fsS http://127.0.0.1:53080/api/health/live
-docker compose -p ttxvpn up -d --no-deps --no-build bot frontend scheduler
-for i in {1..40}; do
- if curl -fsS http://127.0.0.1:53080/api/health/ready 2>/dev/null && curl -fsS http://127.0.0.1:53090/api/health/ready >/dev/null 2>&1; then
- ln -s "$PWD" /opt/prisma/.current-51c8cbc
- mv -Tf /opt/prisma/.current-51c8cbc /opt/prisma/current
- echo READY
- break
- fi
- sleep 2
-done
-readlink /opt/prisma/current
-for name in backend scheduler bot frontend database redis pgbackrest; do
-docker inspect -f '{{.Name}} {{.State.Status}} {{.RestartCount}} {{if .State.Health}}{{.State.Health.Status}}{{end}} {{index .Config.Labels "com.docker.compose.project.working_dir"}}' "ttxvpn-$name"
-done
+cd /opt/prisma/current
+test "$(basename "$(readlink -f .)")" = "$(basename /opt/prisma/releases/51c8cbc51f9df187957dfbc918261278ef5be739.TrAwKnZm)"
+docker ps --filter name=ttxvpn --format '{{.Names}} {{.Status}}'
 sql <<'SQL'
 select version_num from alembic_version;
-select count(*) from users;
-select count(*) from payments;
-select count(*) from admin_bot_runtime_settings where id=1;
-select count(*) from xatabchik_referral_wallets;
+select service, last_seen_at > now()-interval '2 minutes' as recent from service_heartbeats;
 SQL
-docker exec ttxvpn-backend python -c 'from app.version import APP_VERSION; print(APP_VERSION)'
-docker exec ttxvpn-bot sh -c 'grep -q btn_web_cabinet /app/keyboards/inline.py && test -w /app/state && echo BOT_OK'
-docker exec ttxvpn-scheduler sh -c 'test -w /app/backups && test -w /app/logs && test -f /run/backup-deployment/README.md && echo SCHEDULER_OK'
-curl -fsS --max-time 5 http://127.0.0.1:53080/api/health/ready >/dev/null
-curl -fsS --max-time 5 http://127.0.0.1:53090/api/health/ready >/dev/null
-echo HEALTH_OK
+docker logs --tail 300 ttxvpn-bot 2>&1 | awk '/Run polling for bot/{n++} /Conflict|Unauthorized|CRITICAL/{m++} END{print "polling",n+0,"conflict or auth errors",m+0}'
+curl -fsS http://127.0.0.1:53080/api/health/dependencies | python3 -c 'import json,sys; print(json.load(sys.stdin).get("remnawave"))'
+docker exec ttxvpn-frontend node -e "require('http').get('http://127.0.0.1:3000/api/health/ready', r=>console.log(r.statusCode))"
+cmp "$s/release-backups/$(basename "$(readlink -f .)").ccFDgotD/before.txt" "$s/release-backups/$(basename "$(readlink -f .)").ccFDgotD/after.txt"
+echo TOTALS_MATCH
