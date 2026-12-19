@@ -6,10 +6,15 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from sqlalchemy import Integer, case, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Campaign, CampaignAttribution, PAYMENT_SYSTEM_PROVIDERS, Payment, User
+from app.models import Campaign, PAYMENT_SYSTEM_PROVIDERS, Payment, User
 from app.services.payment_method_labels import payment_method_display_name
 
 _EXTERNAL_PAYMENT_TYPES = ("balance", "subscription", "gift")
+
+
+def _members(campaign_id: int):
+    # The card is editable. Registration attribution remains the original bonus record.
+    return (User.campaign_id == campaign_id, User.merged_into_user_id.is_(None))
 
 
 def _money(value: Decimal | int | None) -> str:
@@ -58,6 +63,7 @@ async def campaign_statistics(
     except (ZoneInfoNotFoundError, ValueError) as exc:
         raise ValueError("invalid_time_zone") from exc
 
+    members = _members(campaign.id)
     now = datetime.now(timezone.utc)
     if range_name == "today":
         from_at, to_at = now - timedelta(hours=24), now
@@ -68,7 +74,8 @@ async def campaign_statistics(
     elif range_name == "all":
         if start_date_text is not None or end_date_text is not None:
             raise ValueError("date_bounds_only_allowed_for_custom_range")
-        from_at, to_at = campaign.created_at, now
+        earliest = await db.scalar(select(func.min(User.created_at)).where(*members))
+        from_at, to_at = min(campaign.created_at, earliest or campaign.created_at), now
     elif range_name == "custom":
         start_date = _parse_date(start_date_text, "start_date")
         end_date = _parse_date(end_date_text, "end_date")
@@ -97,23 +104,16 @@ async def campaign_statistics(
         resolution = f"{bucket_seconds}s"
         point_count = math.ceil(duration_seconds / bucket_seconds)
 
-    attribution_filter = (
-        CampaignAttribution.campaign_id == campaign.id,
-        User.id == CampaignAttribution.user_id,
-        User.merged_into_user_id.is_(None),
-    )
     registration_count = int(
         await db.scalar(
             select(func.count())
-            .select_from(CampaignAttribution)
-            .join(User, User.id == CampaignAttribution.user_id)
-            .where(*attribution_filter)
+            .select_from(User)
+            .where(*members)
         )
         or 0
     )
 
     payments_filter = (
-        Payment.user_id == CampaignAttribution.user_id,
         Payment.status == "completed",
         Payment.provider.in_(PAYMENT_SYSTEM_PROVIDERS),
         Payment.payment_type.in_(_EXTERNAL_PAYMENT_TYPES),
@@ -123,10 +123,9 @@ async def campaign_statistics(
             func.coalesce(func.sum(Payment.amount), 0),
             func.count(Payment.id),
         )
-        .select_from(CampaignAttribution)
-        .join(User, User.id == CampaignAttribution.user_id)
+        .select_from(User)
         .join(Payment, Payment.user_id == User.id)
-        .where(CampaignAttribution.campaign_id == campaign.id, User.merged_into_user_id.is_(None), *payments_filter)
+        .where(*members, *payments_filter)
     )
     revenue, external_payment_count = payment_totals.one()
     revenue = Decimal(revenue or 0)
@@ -134,12 +133,10 @@ async def campaign_statistics(
     plan_payers_count = int(
         await db.scalar(
             select(func.count(func.distinct(Payment.user_id)))
-            .select_from(CampaignAttribution)
-            .join(User, User.id == CampaignAttribution.user_id)
+            .select_from(User)
             .join(Payment, Payment.user_id == User.id)
             .where(
-                CampaignAttribution.campaign_id == campaign.id,
-                User.merged_into_user_id.is_(None),
+                *members,
                 Payment.status == "completed",
                 Payment.payment_type == "subscription",
                 Payment.amount > 0,
@@ -162,12 +159,11 @@ async def campaign_statistics(
     )
 
     methods_result = await db.execute(
-        select(CampaignAttribution.registration_method, func.count())
-        .select_from(CampaignAttribution)
-        .join(User, User.id == CampaignAttribution.user_id)
-        .where(*attribution_filter)
-        .group_by(CampaignAttribution.registration_method)
-        .order_by(func.count().desc(), CampaignAttribution.registration_method.asc().nulls_last())
+        select(User.registration_method, func.count())
+        .select_from(User)
+        .where(*members)
+        .group_by(User.registration_method)
+        .order_by(func.count().desc(), User.registration_method.asc().nulls_last())
     )
     registration_methods = [
         {"registration_method": method, "registration_count": int(count)}
@@ -181,10 +177,9 @@ async def campaign_statistics(
             func.count(Payment.id),
             func.coalesce(func.sum(Payment.amount), 0),
         )
-        .select_from(CampaignAttribution)
-        .join(User, User.id == CampaignAttribution.user_id)
+        .select_from(User)
         .join(Payment, Payment.user_id == User.id)
-        .where(CampaignAttribution.campaign_id == campaign.id, User.merged_into_user_id.is_(None), *payments_filter)
+        .where(*members, *payments_filter)
         .group_by(Payment.provider, Payment.payment_method)
         .order_by(func.count(Payment.id).desc(), func.coalesce(func.sum(Payment.amount), 0).desc())
         .limit(10)
@@ -204,16 +199,14 @@ async def campaign_statistics(
         for provider, method, count, amount in methods_payment_result.all()
     ]
 
-    registrations_bucket = _bucket_expression(CampaignAttribution.created_at, from_at, bucket_seconds)
+    registrations_bucket = _bucket_expression(User.created_at, from_at, bucket_seconds)
     registrations_result = await db.execute(
         select(registrations_bucket.label("bucket"), func.count())
-        .select_from(CampaignAttribution)
-        .join(User, User.id == CampaignAttribution.user_id)
+        .select_from(User)
         .where(
-            CampaignAttribution.campaign_id == campaign.id,
-            User.merged_into_user_id.is_(None),
-            CampaignAttribution.created_at >= from_at,
-            CampaignAttribution.created_at < to_at,
+            *members,
+            User.created_at >= from_at,
+            User.created_at < to_at,
         )
         .group_by(registrations_bucket)
     )
@@ -222,12 +215,10 @@ async def campaign_statistics(
     topups_bucket = _bucket_expression(Payment.completed_at, from_at, bucket_seconds)
     topups_result = await db.execute(
         select(topups_bucket.label("bucket"), func.coalesce(func.sum(Payment.amount), 0))
-        .select_from(CampaignAttribution)
-        .join(User, User.id == CampaignAttribution.user_id)
+        .select_from(User)
         .join(Payment, Payment.user_id == User.id)
         .where(
-            CampaignAttribution.campaign_id == campaign.id,
-            User.merged_into_user_id.is_(None),
+            *members,
             Payment.status == "completed",
             Payment.provider.in_(PAYMENT_SYSTEM_PROVIDERS),
             Payment.payment_type == "balance",
@@ -293,29 +284,24 @@ async def campaign_users(
         .group_by(Payment.user_id)
         .subquery("campaign_user_topups")
     )
-    filters = (
-        CampaignAttribution.campaign_id == campaign.id,
-        User.merged_into_user_id.is_(None),
-    )
+    members = _members(campaign.id)
     total = int(
         await db.scalar(
             select(func.count())
-            .select_from(CampaignAttribution)
-            .join(User, User.id == CampaignAttribution.user_id)
-            .where(*filters)
+            .select_from(User)
+            .where(*members)
         )
         or 0
     )
     rows = (
         await db.execute(
-            select(CampaignAttribution, User, external_topups.c.total_topups)
-            .join(User, User.id == CampaignAttribution.user_id)
+            select(User, external_topups.c.total_topups)
             .outerjoin(external_topups, external_topups.c.user_id == User.id)
-            .where(*filters)
+            .where(*members)
             .order_by(
                 case((external_topups.c.total_topups > 0, 0), else_=1),
                 external_topups.c.total_topups.desc().nulls_last(),
-                CampaignAttribution.created_at.desc(),
+                User.created_at.desc(),
                 User.id.desc(),
             )
             .offset((page - 1) * page_size)
@@ -324,9 +310,9 @@ async def campaign_users(
     ).all()
     from app.services.user.accounts import get_preferred_openid_identities
 
-    openid_names = await get_preferred_openid_identities(db, [user.id for _, user, _ in rows])
+    openid_names = await get_preferred_openid_identities(db, [user.id for user, _ in rows])
     items = []
-    for attribution, user, amount in rows:
+    for user, amount in rows:
         name = " ".join(part for part in (user.first_name, user.last_name) if part).strip()
         if not name and user.username:
             name = f"@{user.username.lstrip('@')}"
@@ -341,8 +327,8 @@ async def campaign_users(
         items.append({
             "user_id": user.id,
             "display_name": name,
-            "registration_method": attribution.registration_method,
-            "registered_at": attribution.created_at.isoformat(),
+            "registration_method": user.registration_method,
+            "registered_at": user.created_at.isoformat(),
             "total_topups_rub": _money(topups),
             "status": "balance_topped_up" if topups > 0 else "registered",
         })

@@ -507,3 +507,48 @@ async def test_campaign_statistics_reconcile_external_revenue_and_user_pages(db,
     assert users["page_size"] == 1
     assert users["items"][0]["user_id"] == topup.id
     assert users["items"][0]["total_topups_rub"] == "200.00"
+
+
+async def test_manual_campaign_membership_is_retroactive_and_preserves_original(db, make_user):
+    first = Campaign(name="Original", label="original")
+    second = Campaign(name="Manual", label="manual")
+    db.add_all([first, second])
+    await db.flush()
+    now = datetime.now(timezone.utc)
+    user = await make_user(telegram_id=997231, first_name="Manual", registration_method="telegram",
+                           created_at=now - timedelta(days=2))
+    db.add_all([
+        Payment(user_id=user.id, amount=Decimal("359"), currency="RUB", provider=provider,
+                status="completed", payment_type=kind, payment_method=method,
+                completed_at=now - timedelta(days=1))
+        for provider, kind, method in [("rollypay", "balance", "sbp"), ("balance", "subscription", "balance")]
+    ])
+    await db.commit()
+
+    async def verify(campaign, count):
+        stats = await get_admin_campaign_statistics(campaign.id, range="all", db=db)
+        page = await get_admin_campaign_users(campaign.id, page=1, page_size=10, db=db)
+        assert page["total"] == stats["registration_count"] == stats["plan_payers_count"] == count
+        assert stats["external_payment_count"] == count
+        assert stats["revenue_rub"] == ("359.00" if count else "0.00")
+        assert sum(p["registration_count"] for p in stats["chart"]["points"]) == count
+        assert sum(Decimal(p["balance_topups_rub"]) for p in stats["chart"]["points"]) == 359 * count
+        if count:
+            assert page["items"][0]["user_id"] == user.id
+            assert stats["registration_methods"] == [{"registration_method": "telegram", "registration_count": 1}]
+
+    user.campaign_id = second.id
+    await db.commit()
+    await verify(second, 1)
+    assert await db.get(CampaignAttribution, user.id) is None
+    db.add(CampaignAttribution(user_id=user.id, campaign_id=first.id, registration_method="telegram",
+                               bonus_snapshot=[{"type": "none"}]))
+    await db.commit()
+    await verify(first, 0)
+    await verify(second, 1)
+    user.campaign_id = None
+    await db.commit()
+    await verify(first, 0)
+    await verify(second, 0)
+    assert (await db.get(CampaignAttribution, user.id)).campaign_id == first.id
+    assert await db.scalar(select(CampaignReward.id).where(CampaignReward.user_id == user.id)) is None
