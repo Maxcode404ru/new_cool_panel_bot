@@ -25,7 +25,7 @@ docker() {
         *autopay*) echo 0;;
         *) return 2;;
       esac;;
-    *"backend python -")
+    *"backend python -"|*"backend python -I -")
       if grep -q 'asyncio.run(identity())'; then
         echo "$IDENTITY"
       else

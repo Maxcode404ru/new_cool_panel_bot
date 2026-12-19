@@ -69,6 +69,7 @@ resume_legacy() {
   fi
 }
 if [[ $revision == 103 && $target == production ]]; then
+  dc run --rm --no-deps -T backend python -I -c 'from alembic.script import ScriptDirectory; assert ScriptDirectory("alembic").get_heads() == ["128"]'
   trap resume_legacy EXIT
   docker exec ttxvpn-bot sh -c 'test ! -e /app/state'
 fi
@@ -88,7 +89,7 @@ fi
 docker exec ttxvpn-database sh -ec 'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' > "$backup/db.dump"
 docker exec -i ttxvpn-database pg_restore -f /dev/null < "$backup/db.dump"
 if [[ $revision == 103 ]]; then
-  dc run --rm --no-deps -T backend python - < scripts/migrations/prisma103.py
+  dc run --rm --no-deps -T backend python -I - < scripts/migrations/prisma103.py
   if [[ $target == production ]]; then
     trap - EXIT
     sql <<<"$totals" > "$backup/after.txt"
