@@ -106,15 +106,21 @@ for name in frontend bot; do
   fi
 done
 dc up -d --no-deps --no-build backend
-ready=false
-for attempt in {1..60}; do
-  if dc exec -T backend python -c 'from urllib.request import urlopen; urlopen("http://127.0.0.1:8080/api/health/ready",timeout=2).close()' >/dev/null 2>&1; then
-    ready=true
-    break
-  fi
-  sleep 2
-done
-[[ $ready == true ]] || exit 1
+wait_backend() {
+  local probe=$1 attempt
+  for attempt in {1..60}; do
+    if dc exec -T backend python -c 'import sys; from urllib.request import urlopen; urlopen("http://127.0.0.1:8080/api/health/"+sys.argv[1],timeout=2).close()' "$probe" >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 2
+  done
+  echo "Backend probe failed: $probe" >&2
+  return 1
+}
+# Readiness requires a heartbeat from the bot after backend startup.
+wait_backend live
+dc up -d --no-deps --no-build bot frontend scheduler
+wait_backend ready
 dc up -d --no-deps --no-build --wait --wait-timeout 120 frontend scheduler bot
 for attempt in {1..30}; do
   if dc logs --no-color --since 2m bot | grep -F 'Run polling for bot' >/dev/null; then

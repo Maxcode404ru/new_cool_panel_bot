@@ -64,3 +64,6 @@ for scenario in ("legacy", "normal", "restore", "identity", "unprepared"):
         assert ("stop -t" in events) == (success or scenario=="restore")
         assert ("pg_restore" in events) == (success or scenario=="restore")
         print(scenario, "OK")
+
+        if success:
+            assert events.index(" live\n") < events.index("up -d --no-deps --no-build bot ") < events.index(" ready\n")
