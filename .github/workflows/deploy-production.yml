@@ -1,7 +1,5 @@
 name: Prisma deploy (production)
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 concurrency:
   group: prisma-deploy-production
@@ -15,7 +13,6 @@ jobs:
     with:
       target: production
     secrets:
-      APP_BOT_TOKEN: ${{ secrets.APP_BOT_TOKEN }}
       SSH_KEY: ${{ secrets.SSH_KEY }}
       SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
       TELEGRAM_ALERT_BOT_TOKEN: ${{ secrets.TELEGRAM_ALERT_BOT_TOKEN }}

@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "project_dir": "/opt/ttxvpn",
+  "repository_id": 1498528414,
+  "repository_name": "MXLXTXFF/ttxvpn",
+  "origin_url": "https://github.com/MXLXTXFF/ttxvpn.git",
+  "workflow_file": ".github/workflows/ci.yml",
+  "hostname": "fi-dev-01.twentur.network",
+  "dev_origin": "https://vpn-dev.twentur.net",
+  "state_dir": "/opt/ttxvpn/.deploy/state",
+  "compose_project": "ttxvpn",
+  "backend_port": 53080,
+  "frontend_port": 53090,
+  "max_manifest_age_days": 30,
+  "health_timeout_seconds": 600,
+  "observe_seconds": 120
+}

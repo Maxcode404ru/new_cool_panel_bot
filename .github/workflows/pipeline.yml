@@ -6,8 +6,6 @@ on:
         required: true
         type: string
     secrets:
-      APP_BOT_TOKEN:
-        required: false
       SSH_KEY:
         required: false
       SSH_KNOWN_HOSTS:
@@ -19,23 +17,12 @@ on:
 
 jobs:
   checks:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        component: [backend, bot, frontend]
-    steps:
-      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
-        with:
-          persist-credentials: false
-      - name: Test component
-        run: bash .github/scripts/check.sh "${{ matrix.component }}"
+    uses: ./.github/workflows/ci.yml
 
   deploy:
     needs: checks
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 55
     environment: ${{ inputs.target }}
     steps:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
@@ -43,10 +30,6 @@ jobs:
           persist-credentials: false
       - name: Deploy verified commit
         env:
-          APP_BOT_TOKEN: ${{ secrets.APP_BOT_TOKEN }}
-          SITE_DOMAIN: ${{ vars.SITE_DOMAIN }}
-          BOT_USERNAME: ${{ vars.BOT_USERNAME }}
-          OWNER_ID: ${{ vars.OWNER_ID }}
           TARGET: ${{ inputs.target }}
           PROD_HOST: ${{ vars.SSH_HOST }}
           SSH_PORT: ${{ vars.SSH_PORT }}

@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "note": "Stage 09C (2026-12-18) updated the pinned vulnerable dependencies and re-ran pip-audit 2.10.1 for backend and bot requirements: 0 known advisories. No accepted exceptions remain; any new ID or version fails the CI gate. This is not a claim about future advisories.",
+  "entries": []
+}

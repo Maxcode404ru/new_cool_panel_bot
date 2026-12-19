@@ -1,0 +1,4 @@
+# .gitleaksignore only exempts two fingerprints from Prisma commit 57d084a:
+# documentation listing credential categories and a synthetic invoice test key.
+[extend]
+useDefault = true
