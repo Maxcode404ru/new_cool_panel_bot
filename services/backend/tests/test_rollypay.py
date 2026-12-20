@@ -176,7 +176,10 @@ def test_legacy_method_keys_and_credentials():
     assert rollypay.canonical_method_key("mir_card") == "card_mir"
     assert rollypay.canonical_method_key("card_mir") == "card_mir"
     assert _credentials().configured
-    assert not rollypay.RollyPayCredentials("bad_key", SECRET).configured
+    bare = rollypay.RollyPayCredentials("opaque_key-123", SECRET)
+    assert bare.headers("nonce")["X-API-Key"] == "opaque_key-123"
+    for invalid in ("rpk_", "bad key", "key\x00test", "x" * 4097):
+        assert not rollypay.RollyPayCredentials(invalid, SECRET).configured
     assert not rollypay.RollyPayCredentials(API_KEY, "").configured
     assert not rollypay.RollyPayCredentials(API_KEY, "has space").configured
 

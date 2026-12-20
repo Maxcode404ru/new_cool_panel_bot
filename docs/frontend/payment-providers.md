@@ -367,7 +367,7 @@ status-check маршрут; возврат со страницы RollyPay не 
 выключенный способ, `payment_provider_error` и `429 cooldown:<seconds>` — как у
 остальных hosted-провайдеров.
 
-Настройка: `api_key` с префиксом `rpk_` и write-only `webhook_secret`
+Настройка: `api_key` с префиксом `rpk_` или без него и write-only `webhook_secret`
 (`signing_secret` кассы). `merchant_id` отклоняется с
 `rollypay_uses_api_key`; неверные значения дают `invalid_rollypay_api_key` или
 `invalid_rollypay_webhook_secret`. Бейдж `ready` проверяет только локальные

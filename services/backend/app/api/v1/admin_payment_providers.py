@@ -246,12 +246,7 @@ async def update_admin_payment_provider(
         ):
             raise HTTPException(status_code=422, detail="invalid_anore_webhook_secret")
     if provider == "rollypay":
-        if body.api_key and (
-            not body.api_key.startswith(rollypay_svc.API_KEY_PREFIX)
-            or len(body.api_key) <= len(rollypay_svc.API_KEY_PREFIX)
-            or not body.api_key.isascii()
-            or any(char.isspace() for char in body.api_key)
-        ):
+        if body.api_key and not rollypay_svc.valid_api_key(body.api_key):
             raise HTTPException(status_code=422, detail="invalid_rollypay_api_key")
         if body.webhook_secret and (
             not body.webhook_secret.isascii()

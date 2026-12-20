@@ -364,7 +364,7 @@ Anore использует открытый `shop_id` и write-only `api_key`/`w
 `transaction_id`/`external_id` и отличается от локального `payment_uuid`.
 Подробности: [Anore](../anore-integration.md).
 
-RollyPay использует write-only `api_key` (`rpk_...`) и `webhook_secret`
+RollyPay использует write-only `api_key` (префикс `rpk_` необязателен) и `webhook_secret`
 (signing secret); `merchant_id` отклоняется. Внешний `payment_id` хранится в
 `transaction_id`/`external_id` и отличается от локального `payment_uuid`.
 Подробности: [RollyPay](../rollypay-integration.md).

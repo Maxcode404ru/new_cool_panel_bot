@@ -50,7 +50,7 @@ Backend хранит в БД:
   `dg_live_`, webhook secret `whsec_` и срок оплаты ссылки (по умолчанию 60 минут);
 - cisPay shop UUID и API Key `cis_sec_...`;
 - Anore shop_id, API Key `an_live_...`/`an_test_...` и webhook secret;
-- RollyPay API Key `rpk_...` и signing secret (`rollypay_api_key`,
+- RollyPay API Key (с префиксом `rpk_` или без него) и signing secret (`rollypay_api_key`,
   `rollypay_webhook_secret`);
 - webhook path каждого провайдера;
 - русские и английские шаблоны Platega, Moxin, cisPay, Anore и RollyPay;

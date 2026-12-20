@@ -385,8 +385,7 @@ Backend не задаёт минимальную сумму: ограничен�
 
 ## RollyPay
 
-`GET/PATCH /api/admin/payment-providers/rollypay`: `api_key` — ключ кассы с
-префиксом `rpk_`, `webhook_secret` — signing secret для проверки подписи
+`GET/PATCH /api/admin/payment-providers/rollypay`: `api_key` — ключ кассы с префиксом `rpk_` или без него или без него, `webhook_secret` — signing secret для проверки подписи
 webhook; оба секрета только на запись. Ответ показывает
 `api_key_configured`, `webhook_secret_configured`, `ready`, `enabled` и
 `webhook_path` (по умолчанию `/api/rollypay`). Поле `merchant_id` для RollyPay

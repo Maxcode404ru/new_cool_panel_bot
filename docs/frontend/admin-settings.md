@@ -225,7 +225,7 @@ Anore использует числовой `shop_id` (`1..2147483647`), write-o
 `franchiseMode`, а для `card_mir` разрешить только карты МИР. Подробности и
 ограничения — [контракт Anore](payment-providers.md#anore).
 
-RollyPay использует write-only `api_key` с префиксом `rpk_` и write-only
+RollyPay использует write-only `api_key` с префиксом `rpk_` или без него и write-only
 `webhook_secret` (`signing_secret` кассы); `merchant_id` отклоняется с
 `rollypay_uses_api_key`. Бейдж `ready` проверяет только локальные credentials.
 По умолчанию webhook path — `/api/rollypay`, и `callback_url` в кабинете
