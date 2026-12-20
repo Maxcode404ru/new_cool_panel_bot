@@ -1,14 +1,6 @@
-export const ROLLYPAY_API_KEY_PREFIX = "rpk_";
-
-/** RollyPay API keys use the `rpk_` prefix; an empty value clears the stored key. */
+/** Preserve the issued key verbatim. Empty input clears it. */
 export function isRollyPayApiKeyInput(value: string): boolean {
-  return value === "" || (
-    value.length <= 4096 &&
-    value.startsWith(ROLLYPAY_API_KEY_PREFIX) &&
-    value.length > ROLLYPAY_API_KEY_PREFIX.length &&
-    /^[\x00-\x7F]*$/.test(value) &&
-    !/\s/.test(value)
-  );
+  return value === "" || /^[!-~]{5,4096}$/.test(value);
 }
 
 /** The webhook signing secret is opaque ASCII without whitespace; an empty value clears it. */

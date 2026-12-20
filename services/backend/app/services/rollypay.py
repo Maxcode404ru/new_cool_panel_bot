@@ -42,7 +42,6 @@ WEBHOOK_EVENT_STATUSES = {
     "payment.refunded": "refunded",
     "refund_request.completed": "refunded",
 }
-API_KEY_PREFIX = "rpk_"
 CHECKOUT_HOST = "rollypay.io"
 AMOUNT_TOLERANCE = Decimal("0.01")
 
@@ -51,6 +50,15 @@ class RollyPayError(Exception):
     def __init__(self, code: str, detail: str | None = None):
         super().__init__(code)
         self.detail = detail[:200] if detail else None
+
+
+def valid_api_key(value: str) -> bool:
+    """Accept opaque cash desk keys exactly as issued, with or without rpk_."""
+    return (
+        isinstance(value, str)
+        and 5 <= len(value) <= 4096
+        and all("!" <= char <= "~" for char in value)
+    )
 
 
 def canonical_method_key(method_key: str) -> str:
@@ -66,11 +74,7 @@ class RollyPayCredentials:
     @property
     def configured(self) -> bool:
         return (
-            isinstance(self.api_key, str)
-            and self.api_key.startswith(API_KEY_PREFIX)
-            and len(self.api_key) > len(API_KEY_PREFIX)
-            and self.api_key.isascii()
-            and not any(char.isspace() for char in self.api_key)
+            valid_api_key(self.api_key)
             and isinstance(self.signing_secret, str)
             and bool(self.signing_secret)
             and self.signing_secret.isascii()

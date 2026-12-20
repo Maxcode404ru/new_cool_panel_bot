@@ -28,5 +28,5 @@ jobs:
           trap 'rm -f "$tmp/key" "$tmp/hosts"; rmdir "$tmp"' EXIT
           printf '%s\n' "${SSH_KEY:?}" > "$tmp/key"
           printf '%s\n' "${SSH_KNOWN_HOSTS:?}" > "$tmp/hosts"
-          git archive HEAD services/backend/app/services/campaign_statistics.py .env.example docker-compose.yml scripts/env/{prisma,merge-root-env}.py .github/scripts/production-task.sh |
+          git archive HEAD services/backend/app/api/v1/admin_payment_providers.py services/backend/app/services/rollypay.py services/frontend/src/lib/admin-rollypay.ts services/frontend/src/locales/en.json services/frontend/src/locales/ru.json .env.example docker-compose.yml scripts/env/{prisma,merge-root-env}.py .github/scripts/production-task.sh |
             ssh -T -p "${SSH_PORT:-22}" -i "$tmp/key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -o "UserKnownHostsFile=$tmp/hosts" "$SSH_USER@$SSH_HOST" 'set -eu; umask 077; cd /opt/prisma; dir=$(mktemp -d /opt/prisma/.env-stage.XXXXXXXX); trap "rm -rf -- $dir" EXIT; cd "$dir"; tar xf -; bash .github/scripts/production-task.sh'
