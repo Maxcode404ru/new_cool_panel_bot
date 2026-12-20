@@ -8,15 +8,16 @@ jobs:
   prepare:
     runs-on: ubuntu-latest
     environment: production
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0
         with:
           persist-credentials: false
-      - name: Public readiness from runner
+      - name: Build panel outside production
         run: |
-          getent ahostsv4 web.prismaway.net | head -1
-          curl --max-time 10 -sS -o /dev/null -w 'ready %{http_code} connect %{time_connect} tls %{time_appconnect}\n' https://web.prismaway.net/api/health/ready || true
+          docker build --build-arg NEXT_PUBLIC_SITE_URL=https://web.prismaway.net --build-arg NEXT_PUBLIC_BOT_USERNAME=ThePrismaVPN_bot --build-arg NEXT_TELEMETRY_DISABLED=1 --build-arg DISABLE_CSP=false -t ttxvpn-frontend:de1fb8c services/frontend
+          docker save ttxvpn-frontend:de1fb8c | gzip -1 > panel.tar.gz
+          sha256sum panel.tar.gz > panel.sha256
       - name: Run production maintenance task
         env:
           SSH_KEY: ${{ secrets.SSH_KEY }}
@@ -32,5 +33,5 @@ jobs:
           trap 'rm -f "$tmp/key" "$tmp/hosts"; rmdir "$tmp"' EXIT
           printf '%s\n' "${SSH_KEY:?}" > "$tmp/key"
           printf '%s\n' "${SSH_KNOWN_HOSTS:?}" > "$tmp/hosts"
-          git archive HEAD services/backend/app/api/v1/admin_payment_providers.py services/backend/app/services/rollypay.py services/frontend/src/lib/admin-rollypay.ts services/frontend/src/locales/en.json services/frontend/src/locales/ru.json .env.example docker-compose.yml scripts/env/{prisma,merge-root-env}.py .github/scripts/production-task.sh |
-            ssh -T -o ConnectTimeout=15 -o ServerAliveInterval=10 -o ServerAliveCountMax=2 -p "${SSH_PORT:-22}" -i "$tmp/key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -o "UserKnownHostsFile=$tmp/hosts" "$SSH_USER@$SSH_HOST" 'set -eu; umask 077; cd /opt/prisma; dir=$(mktemp -d /opt/prisma/.env-stage.XXXXXXXX); trap "rm -rf -- $dir" EXIT; cd "$dir"; tar xf -; bash .github/scripts/production-task.sh'
+          tar cf - panel.tar.gz panel.sha256 |
+            ssh -T -o ConnectTimeout=15 -o ServerAliveInterval=10 -o ServerAliveCountMax=2 -p "${SSH_PORT:-22}" -i "$tmp/key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -o "UserKnownHostsFile=$tmp/hosts" "$SSH_USER@$SSH_HOST" 'set -eu; umask 077; cd /opt/prisma; dir=$(mktemp -d /opt/prisma/.env-stage.XXXXXXXX); trap "rm -rf -- $dir" EXIT; cd "$dir"; tar xf -; sha256sum -c panel.sha256; docker load -i panel.tar.gz'
